@@ -1,0 +1,774 @@
+{
+  "schemaVersion": "0.1",
+  "project": {
+    "name": "Language for Algorithm Design and Native Execution",
+    "status": "proposal",
+    "goal": "Design typed algorithms through AI prompts, render block diagrams, compile to native code, and verify results automatically.",
+    "scope": {
+      "in": [
+        "AI proposals for graphs and contracts",
+        "Typed graphs and function connections",
+        "i64 and bool, arithmetic and control flow",
+        "Native compilation and optimization",
+        "Generation of checks and Source of Evidence"
+      ],
+      "out": [
+        "Building the Software Factory platform",
+        "General-purpose programming, dynamic memory and I/O in the language",
+        "Recursion and floating-point arithmetic"
+      ]
+    },
+    "assumptions": [
+      "macOS ARM64 is the proposed initial target",
+      "Tool choices will be confirmed through experiments",
+      "The graph is the authoritative versioned model"
+    ]
+  },
+  "semantics": {
+    "types": [
+      "i64",
+      "bool"
+    ],
+    "arithmetic": "Checked i64; overflow -> ArithmeticOverflow. Division truncates toward zero. Zero divisor -> DivisionByZero. MIN / -1 and MIN % -1 -> ArithmeticOverflow.",
+    "control": [
+      "br",
+      "condbr",
+      "ret"
+    ],
+    "values": "Typed SSA values and block parameters. Branch arguments match target parameter count and types.",
+    "calls": "Typed direct calls within module, no recursion in first version. Errors propagate.",
+    "evaluation": "Operations execute in block order. Only selected control-flow edges are taken.",
+    "termination": "Loops may not terminate. Verification runs in isolated processes with time limits. Timeout is UNKNOWN."
+  },
+  "requirements": [
+    {
+      "id": "REQ-01",
+      "priority": "P0",
+      "title": "Prompt-based design",
+      "description": "The agent receives an algorithm description and proposes a versioned graph and a draft behavior contract.",
+      "acceptance": "For sumTo, the agent produces a valid graph, a visualization and a separate contract draft. Ambiguities are identified."
+    },
+    {
+      "id": "REQ-02",
+      "priority": "P0",
+      "title": "Block diagram",
+      "description": "The system displays operations, control flow, typed data connections and function calls.",
+      "acceptance": "Branching and loop views show labeled edges linked to graph element IDs."
+    },
+    {
+      "id": "REQ-03",
+      "priority": "P0",
+      "title": "Algorithm composition",
+      "description": "Functions have typed inputs and an output. The agent and user edits can connect one function's result to another's argument.",
+      "acceptance": "boundedSum calls sumTo and minimum. A connection with an incompatible type is rejected with its location."
+    },
+    {
+      "id": "REQ-04",
+      "priority": "P0",
+      "title": "Arithmetic and logic",
+      "description": "The language supports i64, bool, constants, +, -, *, /, %, comparisons and logical branching.",
+      "acceptance": "Boundary cases, division by zero and overflow produce defined results or statuses."
+    },
+    {
+      "id": "REQ-05",
+      "priority": "P0",
+      "title": "Control flow",
+      "description": "The language supports conditional branches, unconditional jumps, loops and function returns.",
+      "acceptance": "sumTo and minimum produce the expected results. An unexecuted branch does not raise an error."
+    },
+    {
+      "id": "REQ-06",
+      "priority": "P0",
+      "title": "Static validation",
+      "description": "The validator checks the schema, types, identifiers, value availability and arguments for every branch and call.",
+      "acceptance": "An invalid graph produces a diagnostic code and element ID. Compilation stops."
+    },
+    {
+      "id": "REQ-07",
+      "priority": "P0",
+      "title": "Native compilation",
+      "description": "The compiler translates a valid graph into object code and an executable artifact for the selected platform.",
+      "acceptance": "The generated program runs on the target platform and returns a value or a defined error."
+    },
+    {
+      "id": "REQ-08",
+      "priority": "P0",
+      "title": "Optimization",
+      "description": "The compiler offers unoptimized and optimized modes that preserve observable behavior.",
+      "acceptance": "Both modes produce the same value or status on the reference corpus, including errors."
+    },
+    {
+      "id": "REQ-09",
+      "priority": "P0",
+      "title": "Algorithm contract",
+      "description": "Each algorithm can have a versioned contract with a domain, expectations and properties.",
+      "acceptance": "The sumTo contract expresses n(n+1)/2 over the defined domain without invoking the implementation."
+    },
+    {
+      "id": "REQ-10",
+      "priority": "P0",
+      "title": "Check generation",
+      "description": "Inputs, expectations, boundary cases and branch coverage targets are generated from the contract and graph structure.",
+      "acceptance": "The generator produces a reproducible set with a seed and links to the contract and graph elements."
+    },
+    {
+      "id": "REQ-11",
+      "priority": "P0",
+      "title": "Check execution",
+      "description": "Checks run the native artifact and compare its output with independent expectations. A reference interpreter checks translation semantics.",
+      "acceptance": "An intentionally changed operation produces FAIL with the input, expected result and actual result."
+    },
+    {
+      "id": "REQ-12",
+      "priority": "P0",
+      "title": "Source of Evidence",
+      "description": "The system stores a manifest, reports and provenance for the graph source, contracts, tests and binary artifact.",
+      "acceptance": "The report identifies exact versions and hashes and enables a failed check to be reproduced."
+    },
+    {
+      "id": "REQ-13",
+      "priority": "P0",
+      "title": "Automated decision",
+      "description": "The system provides a machine-readable result for each mandatory check and for the overall run.",
+      "acceptance": "FAIL, UNKNOWN or NOT_RUN on a mandatory check prevents an overall PASS."
+    },
+    {
+      "id": "REQ-14",
+      "priority": "P0",
+      "title": "Changes and integration",
+      "description": "Proposed graph and contract changes are shown separately. The tool exposes a CLI and JSON output for the existing Software Factory.",
+      "acceptance": "Contract changes require explicit acceptance. The CLI returns status and artifact paths."
+    },
+    {
+      "id": "REQ-15",
+      "priority": "P0",
+      "title": "Performance measurement",
+      "description": "The system measures execution time, compilation time and artifact size on a reference corpus.",
+      "acceptance": "The report lists the platform, configuration, repetition count and comparison with reference code."
+    },
+    {
+      "id": "REQ-16",
+      "priority": "P1",
+      "title": "Formal validation",
+      "description": "For supported properties, the system can attach the result of an SMT or other formal check.",
+      "acceptance": "The report states the model, assumptions, bounds, tool and outcome, including UNKNOWN."
+    },
+    {
+      "id": "REQ-17",
+      "priority": "P1",
+      "title": "Textual syntax",
+      "description": "Consider a textual DSL and parser generator as an additional representation of the graph.",
+      "acceptance": "If introduced, text–graph–text conversion preserves the semantic model."
+    }
+  ],
+  "workPackages": [
+    {
+      "id": "WP-01",
+      "title": "Semantics and schema",
+      "dependsOn": [],
+      "deliverable": "Versioned graph schema, type rules and error semantics.",
+      "requirements": [
+        "REQ-04",
+        "REQ-05",
+        "REQ-06"
+      ]
+    },
+    {
+      "id": "WP-02",
+      "title": "Validator and visualization",
+      "dependsOn": [
+        "WP-01"
+      ],
+      "deliverable": "Validator, visualization and typed function connections.",
+      "requirements": [
+        "REQ-02",
+        "REQ-03",
+        "REQ-06"
+      ]
+    },
+    {
+      "id": "WP-03",
+      "title": "Native compiler",
+      "dependsOn": [
+        "WP-01"
+      ],
+      "deliverable": "First native artifact supporting arithmetic, branches, loops and calls.",
+      "requirements": [
+        "REQ-04",
+        "REQ-05",
+        "REQ-07",
+        "REQ-08"
+      ]
+    },
+    {
+      "id": "WP-04",
+      "title": "Contracts and test generator",
+      "dependsOn": [
+        "WP-01"
+      ],
+      "deliverable": "Contract schema, case generator and coverage targets.",
+      "requirements": [
+        "REQ-09",
+        "REQ-10"
+      ]
+    },
+    {
+      "id": "WP-05",
+      "title": "Verification and evidence",
+      "dependsOn": [
+        "WP-03",
+        "WP-04"
+      ],
+      "deliverable": "Reference interpreter, execution, manifest and aggregate status.",
+      "requirements": [
+        "REQ-11",
+        "REQ-12",
+        "REQ-13"
+      ]
+    },
+    {
+      "id": "WP-06",
+      "title": "AI integration and CLI",
+      "dependsOn": [
+        "WP-02",
+        "WP-05"
+      ],
+      "deliverable": "Prompt-to-graph and contract workflow, change review and JSON interface.",
+      "requirements": [
+        "REQ-01",
+        "REQ-14"
+      ]
+    },
+    {
+      "id": "WP-07",
+      "title": "Performance",
+      "dependsOn": [
+        "WP-03"
+      ],
+      "deliverable": "Reference corpus and measurement report.",
+      "requirements": [
+        "REQ-15"
+      ]
+    },
+    {
+      "id": "WP-08",
+      "title": "Tool research",
+      "dependsOn": [
+        "WP-01"
+      ],
+      "deliverable": "Experiments with LLVM and Cranelift, a visual editor and parsers.",
+      "requirements": [
+        "REQ-07",
+        "REQ-17"
+      ]
+    },
+    {
+      "id": "WP-09",
+      "title": "Formal validation",
+      "dependsOn": [
+        "WP-04",
+        "WP-05"
+      ],
+      "deliverable": "A Z3 or Alive2 experiment with documented bounds.",
+      "requirements": [
+        "REQ-16"
+      ]
+    }
+  ],
+  "research": [
+    {
+      "tool": "LLVM",
+      "role": "Native backend candidate",
+      "url": "https://llvm.org/docs/tutorial/",
+      "experiment": "Check IR, optimization, object code and error statuses."
+    },
+    {
+      "tool": "Cranelift",
+      "role": "Alternative native backend",
+      "url": "https://cranelift.dev/",
+      "experiment": "Compare compilation and execution time on the same corpus."
+    },
+    {
+      "tool": "Langium",
+      "role": "Textual frontend in TypeScript",
+      "url": "https://langium.org/playground/",
+      "experiment": "Assess the need for a textual DSL and its integration."
+    },
+    {
+      "tool": "ANTLR",
+      "role": "Parser generator",
+      "url": "https://lab.antlr.org/",
+      "experiment": "Evaluate the grammar if a textual DSL is introduced."
+    },
+    {
+      "tool": "Peggy",
+      "role": "PEG parser in the browser",
+      "url": "https://peggyjs.org/online.html",
+      "experiment": "Run a quick experiment with a textual grammar."
+    },
+    {
+      "tool": "Blockly",
+      "role": "Visual editor",
+      "url": "https://docs.blockly.com/",
+      "experiment": "Evaluate mapping blocks to the typed graph."
+    },
+    {
+      "tool": "Hypothesis",
+      "role": "Test input generation",
+      "url": "https://hypothesis.readthedocs.io/en/latest/",
+      "experiment": "Evaluate boundary-case generation and counterexample shrinking."
+    },
+    {
+      "tool": "Z3",
+      "role": "SMT solver",
+      "url": "https://github.com/Z3Prover/z3",
+      "experiment": "Evaluate properties on a bounded model and the cost of solving them."
+    },
+    {
+      "tool": "Alive2",
+      "role": "LLVM transformation validation",
+      "url": "https://github.com/AliveToolkit/alive2",
+      "experiment": "Check compatibility, supported transformations and bounds."
+    }
+  ],
+  "openDecisions": [
+    "Target OS and processor architecture. macOS ARM64 is proposed for the first prototype.",
+    "Backend selection after measuring LLVM and Cranelift.",
+    "Performance thresholds and the reference corpus.",
+    "Integration format for the existing Software Factory.",
+    "Whether a textual DSL is needed in the first release.",
+    "Which checks require formal proof and over which domain."
+  ],
+  "referenceExamples": {
+    "graph": {
+      "schemaVersion": "0.1",
+      "functions": [
+        {
+          "id": "sumTo",
+          "params": [
+            {
+              "id": "%n",
+              "type": "i64"
+            }
+          ],
+          "result": "i64",
+          "entry": "entry",
+          "blocks": [
+            {
+              "id": "entry",
+              "params": [],
+              "ops": [],
+              "term": {
+                "op": "br",
+                "target": "loop",
+                "args": [
+                  {
+                    "i64": "0"
+                  },
+                  {
+                    "i64": "0"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "loop",
+              "params": [
+                {
+                  "id": "%i",
+                  "type": "i64"
+                },
+                {
+                  "id": "%s",
+                  "type": "i64"
+                }
+              ],
+              "ops": [
+                {
+                  "id": "%more",
+                  "type": "bool",
+                  "op": "lt",
+                  "args": [
+                    "%i",
+                    "%n"
+                  ]
+                }
+              ],
+              "term": {
+                "op": "condbr",
+                "condition": "%more",
+                "then": {
+                  "target": "body",
+                  "args": []
+                },
+                "else": {
+                  "target": "exit",
+                  "args": []
+                }
+              }
+            },
+            {
+              "id": "body",
+              "params": [],
+              "ops": [
+                {
+                  "id": "%nextI",
+                  "type": "i64",
+                  "op": "add",
+                  "args": [
+                    "%i",
+                    {
+                      "i64": "1"
+                    }
+                  ]
+                },
+                {
+                  "id": "%nextS",
+                  "type": "i64",
+                  "op": "add",
+                  "args": [
+                    "%s",
+                    "%nextI"
+                  ]
+                }
+              ],
+              "term": {
+                "op": "br",
+                "target": "loop",
+                "args": [
+                  "%nextI",
+                  "%nextS"
+                ]
+              }
+            },
+            {
+              "id": "exit",
+              "params": [],
+              "ops": [],
+              "term": {
+                "op": "ret",
+                "value": "%s"
+              }
+            }
+          ]
+        },
+        {
+          "id": "minimum",
+          "params": [
+            {
+              "id": "%a",
+              "type": "i64"
+            },
+            {
+              "id": "%b",
+              "type": "i64"
+            }
+          ],
+          "result": "i64",
+          "entry": "entry",
+          "blocks": [
+            {
+              "id": "entry",
+              "params": [],
+              "ops": [
+                {
+                  "id": "%less",
+                  "type": "bool",
+                  "op": "lt",
+                  "args": [
+                    "%a",
+                    "%b"
+                  ]
+                }
+              ],
+              "term": {
+                "op": "condbr",
+                "condition": "%less",
+                "then": {
+                  "target": "a",
+                  "args": []
+                },
+                "else": {
+                  "target": "b",
+                  "args": []
+                }
+              }
+            },
+            {
+              "id": "a",
+              "params": [],
+              "ops": [],
+              "term": {
+                "op": "ret",
+                "value": "%a"
+              }
+            },
+            {
+              "id": "b",
+              "params": [],
+              "ops": [],
+              "term": {
+                "op": "ret",
+                "value": "%b"
+              }
+            }
+          ]
+        },
+        {
+          "id": "boundedSum",
+          "params": [
+            {
+              "id": "%n",
+              "type": "i64"
+            },
+            {
+              "id": "%limit",
+              "type": "i64"
+            }
+          ],
+          "result": "i64",
+          "entry": "entry",
+          "blocks": [
+            {
+              "id": "entry",
+              "params": [],
+              "ops": [
+                {
+                  "id": "%sum",
+                  "type": "i64",
+                  "op": "call",
+                  "callee": "sumTo",
+                  "args": [
+                    "%n"
+                  ]
+                },
+                {
+                  "id": "%bounded",
+                  "type": "i64",
+                  "op": "call",
+                  "callee": "minimum",
+                  "args": [
+                    "%sum",
+                    "%limit"
+                  ]
+                }
+              ],
+              "term": {
+                "op": "ret",
+                "value": "%bounded"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "sumToContract": {
+      "function": "sumTo",
+      "domain": {
+        "n": {
+          "min": 0,
+          "max": 1000000
+        }
+      },
+      "property": "result = n * (n + 1) / 2",
+      "cases": [
+        {
+          "n": 0,
+          "result": "0"
+        },
+        {
+          "n": 3,
+          "result": "6"
+        },
+        {
+          "n": 1000000,
+          "result": "500000500000"
+        }
+      ],
+      "expression": {
+        "op": "exactDiv",
+        "args": [
+          {
+            "op": "mul",
+            "args": [
+              {
+                "var": "n"
+              },
+              {
+                "op": "add",
+                "args": [
+                  {
+                    "var": "n"
+                  },
+                  {
+                    "int": "1"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "int": "2"
+          }
+        ]
+      },
+      "expressionSemantics": "Mathematical integers with arbitrary precision. exactDiv requires exact integer division.",
+      "arithmetic": "mathematical integers",
+      "schemaExample": {
+        "schemaVersion": "0.1",
+        "id": "SUM-001",
+        "function": "sumTo",
+        "inputs": {
+          "n": {
+            "type": "i64",
+            "min": "0",
+            "max": "1000000"
+          }
+        },
+        "expect": {
+          "status": "OK",
+          "value": {
+            "op": "exactDiv",
+            "args": [
+              {
+                "op": "mul",
+                "args": [
+                  {
+                    "var": "n"
+                  },
+                  {
+                    "op": "add",
+                    "args": [
+                      {
+                        "var": "n"
+                      },
+                      {
+                        "int": "1"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "int": "2"
+              }
+            ]
+          }
+        },
+        "expressionSemantics": "unbounded-integer"
+      }
+    }
+  },
+  "evidence": {
+    "statuses": [
+      "PASS",
+      "FAIL",
+      "UNKNOWN",
+      "NOT_RUN"
+    ],
+    "required": [
+      "sourceHash",
+      "contractHash",
+      "testSetHash",
+      "artifactHash",
+      "toolVersions",
+      "target",
+      "optimization",
+      "seed",
+      "checks",
+      "reports"
+    ],
+    "gate": "All mandatory checks must be PASS. Any other status blocks overall PASS.",
+    "emptyMandatoryTestSet": "UNKNOWN"
+  },
+  "nonFunctionalRequirements": [
+    {
+      "id": "NFR-01",
+      "description": "The same graph, contract, seed and configuration produce the same test inputs and results."
+    },
+    {
+      "id": "NFR-02",
+      "description": "Untrusted graph processing and test execution run with time and memory limits."
+    },
+    {
+      "id": "NFR-03",
+      "description": "Diagnostics and counterexamples link to the graph version and element ID when available."
+    },
+    {
+      "id": "NFR-04",
+      "description": "The schema, semantics and ABI are versioned. Unsupported versions are rejected before compilation."
+    }
+  ],
+  "acceptanceScenarios": [
+    {
+      "id": "AC-01",
+      "requirements": [
+        "REQ-01",
+        "REQ-02",
+        "REQ-09"
+      ],
+      "scenario": "A prompt describes sumTo for n from 0 to 1,000,000.",
+      "expected": "A graph, diagram and separate draft contract are produced."
+    },
+    {
+      "id": "AC-02",
+      "requirements": [
+        "REQ-04",
+        "REQ-05",
+        "REQ-07",
+        "REQ-08"
+      ],
+      "scenario": "Call sumTo with 3 and 0 in both compilation modes.",
+      "expected": "Results are 6 and 0 in both modes."
+    },
+    {
+      "id": "AC-03",
+      "requirements": [
+        "REQ-03"
+      ],
+      "scenario": "boundedSum(3, 4) calls sumTo and minimum.",
+      "expected": "The result is 4 and the diagram shows the value transfer."
+    },
+    {
+      "id": "AC-04",
+      "requirements": [
+        "REQ-10",
+        "REQ-11"
+      ],
+      "scenario": "An incorrect operand is used in sumTo.",
+      "expected": "FAIL with a counterexample against the independent formula."
+    },
+    {
+      "id": "AC-05",
+      "requirements": [
+        "REQ-06"
+      ],
+      "scenario": "A branch argument has the wrong type.",
+      "expected": "A diagnostic includes the block ID and compilation stops."
+    },
+    {
+      "id": "AC-06",
+      "requirements": [
+        "REQ-04"
+      ],
+      "scenario": "Division by zero is executed.",
+      "expected": "DivisionByZero."
+    },
+    {
+      "id": "AC-07",
+      "requirements": [
+        "REQ-13"
+      ],
+      "scenario": "A mandatory check times out or is not run.",
+      "expected": "The aggregate result is not PASS."
+    },
+    {
+      "id": "AC-08",
+      "requirements": [
+        "REQ-12"
+      ],
+      "scenario": "The graph or binary artifact changes after verification.",
+      "expected": "The previous evidence package is invalid for the new version."
+    }
+  ]
+}
