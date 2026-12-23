@@ -1,6 +1,6 @@
 # Intake review: Algorithm Language and Native Compilation (project kickoff)
 
-Date: 2026-12-22. Revised on 2026-12-23 after three decisions gates, all answered by vedran.bukarica: the first (22 answers, 1 comment), the second (Q-23 to Q-28) and the third (Q-29 to Q-31). Revised again on 2026-12-23 after the fourth gate was rejected (comment by vedran.bukarica): the research list is cut to two questions, and six topics become assumptions to check in the work packages (see "Assumptions to check in the work packages"). · Reviewer: intake-reviewer · Work item: project-kickoff · Branch: project-kickoff
+Date: 2026-12-22. Revised on 2026-12-23 after three decisions gates, all answered by vedran.bukarica: the first (22 answers, 1 comment), the second (Q-23 to Q-28) and the third (Q-29 to Q-31). Revised again on 2026-12-23 after the fourth gate was rejected (comment by vedran.bukarica): the research list is cut to two questions, and six topics become assumptions to check in the work packages (see "Assumptions to check in the work packages"). Revised again on 2026-12-23 after the fifth gate was rejected (comment by vedran.bukarica): the owner decided the Windows linker (D-64), the research list stays at the same two questions, and the question ids already used are listed in "Notes for the next steps". · Reviewer: intake-reviewer · Work item: project-kickoff · Branch: project-kickoff
 
 ## Summary
 
@@ -9,12 +9,12 @@ Verdict: **go with conditions**.
 The material is a clear, internally consistent proposal (spec v0.1): 17 requirements, 4 NFRs, 8 acceptance scenarios and 9 work packages. The repository has no code yet. All 31 questions are answered, and no question is left for the approver.
 
 The first release has these parts:
-- A Rust core and CLI for macOS ARM64, Linux ARM64 and Windows x86_64 (msvc, built and checked on a Windows machine, D-64). It compiles to all four targets, including wasm32 (D-50).
+- A Rust core and CLI for macOS ARM64, Linux ARM64 and Windows x86_64 (msvc, built and checked on a Windows machine, D-64). It compiles to all four targets, including wasm32 (D-50). On Windows it links with the MSVC Build Tools (link.exe) and Windows SDK already installed on the user's machine, ships no Microsoft file and documents the prerequisite and the Visual Studio licence (D-64, owner decision).
 - A graphical IDE as a Tauri desktop app (D-62). Its TypeScript UI uses a custom SVG editor with no Blockly (D-57, D-63). Validate and render run in the webview's Wasm core (D-55). Saving, the agent, compile and verify run on the native side.
 
 A backend spike runs before WP-03 (D-12, D-13).
 
-Research before the system spec covers two topics only: Windows linking and its licence terms, and process limits on macOS, Linux and Windows. Six other topics are assumptions A-01 to A-06, each checked by the roadmap row that needs it.
+Research before the system spec covers two topics only: Windows linking and its licence terms (now facts for the prerequisite documentation; the linker itself is decided), and process limits on macOS, Linux and Windows. Six other topics are assumptions A-01 to A-06, each checked by the roadmap row that needs it.
 
 Conditions: the client provides these facts by 2027-01-08:
 - the CI system, with macOS ARM64 and Windows x86_64 runners (D-47)
@@ -39,6 +39,8 @@ Conditions: the client provides these facts by 2027-01-08:
 | 2026-12-23 (second revision): `context_search "foundation skill web UI Wasm Windows target Blockly SVG editor"` | It returned only the two spec files again (Blockly appears only as a research candidate, MD:512). |
 | 2026-12-23 (fourth revision): `grep -rn research .factory9/decisions` | 8 references to research questions in D-12, D-40, D-50, D-59, D-61, D-64, D-65 and D-66. The six that name a dropped topic now name an assumption A-01 to A-06; D-40 and D-64 keep the two research questions. |
 | 2026-12-23 (fourth revision): `ls knowledge/` | 8 untracked files from the failed research run. The intake review does not rely on them; the research step rewrites the two kept ones. |
+| 2026-12-23 (fifth revision): `grep -n "Q-01" .factory9/system-spec.md` | The system spec draft asks "Question Q-01 (owner)" about the Windows linker (lines 11, 431, 651, 926). Q-01 already belongs to D-07 (implementation language). The owner answered the linker question in the gate comment; it is recorded in D-64. |
+| 2026-12-23 (fifth revision): `grep -n -i windows .factory9/decisions/*.md` | D-11, D-12, D-28, D-39, D-40, D-43, D-47, D-48, D-53, D-59, D-60, D-62 and D-68 mention Windows. None of them names a linker, so only D-64 changes. |
 | 2026-12-23 (third revision): `grep -l -i "serve\|playwright\|D-62\|D-63\|D-64\|blockly\|127.0.0.1"` over the decision records | 25 records refer to the local server, Playwright, Blockly or the three answered decisions. Each was checked against the new answers, and the ones that changed are listed under F-25. |
 
 There is nothing to build or test: there is no build file and no code.
@@ -60,6 +62,7 @@ There is nothing to build or test: there is no build file and no code.
 | Comment: "Graphical IDE for drawing, connecting, editing and saving" | The spec names the editor as a deliverable (MD:545). Settled by Q-08, Q-25 to Q-30: a Tauri desktop app with a custom SVG editor. |
 | Q-07 and Q-12: exhaustive checks on finite domains are mandatory | sumTo's contract domain 0..1,000,000 needs 500,000,500,000 loop iterations in total (computed). Settled by Q-24 (D-54). |
 | Q-23: first release compiles to Windows x86_64 too | The workers are Linux aarch64 (`uname -sm`). Settled by Q-31: a Windows CLI build on a Windows x86_64 machine (D-64). |
+| System spec draft: "Question Q-01 (owner)" on the Windows linker | Q-01 is already the implementation language (D-07). Answered by the owner in the fifth gate comment: the user's installed MSVC Build Tools and Windows SDK (D-64). |
 | Q-26 "Blockly in a plain TypeScript page" vs Q-27 "A custom SVG editor" | Settled by Q-30: the custom SVG editor only (D-63). |
 | Q-28 (accepted): 127.0.0.1 server, token, Origin check, Chrome, Firefox and Safari, Playwright against the served IDE | Q-29 chose a Tauri desktop app with no server. D-59, D-60 and D-61 are adapted to it (F-25). |
 | sumTo's contract domain is 0..1,000,000 | sumTo(-5): the graph returns 0, the formula gives 10. Behaviour outside the domain is not defined (F-06). |
@@ -112,9 +115,8 @@ The status after the gates is in brackets.
 
 **F-22 Functional suitability: the Q-25 answer gave no path from the IDE to the native core.** [Settled by Q-29: D-62, a Tauri desktop app. The intake reviewer's default for its structure is D-67: an `app` crate linking the same core crates as the CLI, with Tauri commands that use the CLI's JSON Schemas.]
 
-**F-23 Portability: Windows x86_64 cannot be built or checked on the factory workers.** Evidence: `uname -sm`. [Settled by Q-31: D-64, a Windows CLI that compiles and verifies on a Windows x86_64 machine. Still open:
-- The Windows CLI links artifacts on the user's machine, so it needs a linker and the Windows import libraries there. Which ones, and their licence terms, is research question `windows-msvc-linking` (kept at the fourth gate).
-- The machine and CI runner are client facts (D-47, D-48).]
+**F-23 Portability: Windows x86_64 cannot be built or checked on the factory workers.** Evidence: `uname -sm`. [Settled by Q-31: D-64, a Windows CLI that compiles and verifies on a Windows x86_64 machine. The linker is settled by the owner's decision of 2026-12-23 (D-64): the CLI links with the MSVC Build Tools (link.exe) and Windows SDK already installed on the user's machine, ships no Microsoft file, and documents the prerequisite including the Visual Studio licence. Research question `windows-msvc-linking` stays (gate comment) and supplies facts for that documentation. Still open:
+- The machine and CI runner are client facts (D-47, D-48). That machine needs the MSVC Build Tools and Windows SDK installed.]
 
 **F-24 Maintainability: wasm32 shapes the backend and the crate layout.** [Assumed defaults: D-65 (a module with no imports, run in embedded wasmtime) and D-66 (browser core build). If Cranelift wins the spike, wasm32 needs its own emitter (D-12). The tool facts behind them are assumptions A-01, A-02, A-05 and A-06, not researched now.]
 
@@ -149,7 +151,9 @@ These were research questions until the fourth gate. They are not researched now
 
 ## Open questions
 
-No question is open for the approver. The fourth gate's comment is acted on in the files, so it needs no question.
+No question is open for the approver. The fourth and fifth gates' comments are acted on in the files, so they need no question.
+
+Answered outside a question: the Windows linker, asked by the system spec writer under the wrong id Q-01, was decided by the owner (vedran.bukarica) in the fifth gate comment on 2026-12-23 and is recorded in D-64. It is not asked again under any id.
 
 Answered at the gates on 2026-12-23 (vedran.bukarica). These are not asked again:
 
@@ -179,6 +183,7 @@ Answered at the gates on 2026-12-23 (vedran.bukarica). These are not asked again
 | Q-29 | A desktop app (Tauri) whose native side runs the core | D-62 |
 | Q-30 | None: the custom SVG editor is the only editor, in a plain TypeScript page | D-63 |
 | Q-31 | A Windows CLI build (x86_64-pc-windows-msvc) compiles and verifies on a Windows x86_64 machine; no cross-compiling to Windows in the first release | D-64 |
+| (no id; gate comment) | On Windows x86_64 the CLI links with the MSVC Build Tools (link.exe) and Windows SDK already installed on the user's machine; it ships no Microsoft file and documents the prerequisite, including a suitable Visual Studio licence | D-64 |
 
 Assumed defaults for the architect (no question): D-65 (wasm32 artifact and runner), D-66 (IDE build and browser core), D-67 (desktop app structure) and D-68 (desktop app platforms and packaging).
 
@@ -194,6 +199,9 @@ Client facts (not asked at the gate; the intake reviewer proposed the due dates)
 | D-69 | Apple Developer account and Developer ID used to sign and notarize the macOS app and CLI | 2027-01-08 |
 
 ## Notes for the next steps
+
+- **Question ids:** Q-01 to Q-31 are used (table above; Q-01 is the implementation language, D-07). Any new question, in any step, starts at Q-32. Never reuse an id. The Windows linker question is answered (D-64) and must not be asked again.
+- Windows x86_64 row: the CLI links with the user's installed MSVC Build Tools (link.exe) and Windows SDK; no Microsoft file in the CLI or its release assets; a defined diagnostic when they are missing; the user documentation states the prerequisite and the Visual Studio licence (D-64). The Windows machine that runs this row needs both installed.
 
 - Roadmap (Markdown, D-52): split these packages into rows:
   - WP-02: validator, static rendering, typed connections.
