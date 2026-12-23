@@ -2,17 +2,12 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::path::{Path, PathBuf};
 
-fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .unwrap()
-}
+mod common;
+use common::is_exact_version;
 
 fn read(rel: &str) -> String {
-    fs::read_to_string(root().join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
+    fs::read_to_string(common::workspace_root().join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
 }
 
 /// Lines of a Dockerfile with `\` continuations joined, comments dropped.
@@ -36,13 +31,6 @@ fn logical_lines(text: &str) -> Vec<String> {
         out.push(cur);
     }
     out.into_iter().filter(|l| !l.is_empty()).collect()
-}
-
-fn is_exact_version(s: &str) -> bool {
-    let p: Vec<&str> = s.split('.').collect();
-    p.len() == 3
-        && p.iter()
-            .all(|x| !x.is_empty() && x.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// True for `<name>@sha256:` followed by exactly 64 lowercase hex characters.

@@ -1,29 +1,16 @@
 //! Repository-level checks: workspace layout, toolchain pin, lockfile (AC-01, AC-04).
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
+
+mod common;
+use common::{is_exact_version, workspace_packages, workspace_root};
 
 const CRATES: [&str; 11] = [
     "model", "validate", "render", "interp", "codegen", "contract", "testgen", "verify",
     "evidence", "agent", "cli",
 ];
-
-fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .unwrap()
-}
-
-/// True for exactly `X.Y.Z` with decimal digits only.
-fn is_exact_version(s: &str) -> bool {
-    let parts: Vec<&str> = s.split('.').collect();
-    parts.len() == 3
-        && parts
-            .iter()
-            .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
-}
 
 #[test]
 fn ac04_is_exact_version_examples() {
@@ -37,28 +24,10 @@ fn ac04_is_exact_version_examples() {
 
 #[test]
 fn ac01_workspace_members_are_the_eleven_crates() {
-    let root = root();
-    let out = Command::new(env!("CARGO"))
-        .args([
-            "metadata",
-            "--format-version",
-            "1",
-            "--no-deps",
-            "--locked",
-            "--manifest-path",
-        ])
-        .arg(root.join("Cargo.toml"))
-        .output()
-        .unwrap();
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let meta: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    let mut names: Vec<String> = meta["packages"]
-        .as_array()
-        .unwrap()
+    let root = workspace_root();
+    let packages = workspace_packages();
+    let member_count = packages.len();
+    let mut names: Vec<String> = packages
         .iter()
         .map(|p| {
             let name = p["name"].as_str().unwrap().to_string();
@@ -71,12 +40,12 @@ fn ac01_workspace_members_are_the_eleven_crates() {
     let mut expected: Vec<String> = CRATES.iter().map(|s| s.to_string()).collect();
     expected.sort();
     assert_eq!(names, expected);
-    assert_eq!(meta["workspace_members"].as_array().unwrap().len(), 11);
+    assert_eq!(member_count, 11);
 }
 
 #[test]
 fn ac01_ac04_workspace_builds_locked_and_lockfile_unchanged() {
-    let root = root();
+    let root = workspace_root();
     let lock = root.join("Cargo.lock");
     let before = fs::read(&lock).expect("Cargo.lock exists");
     let dir = std::env::temp_dir().join(format!("alg-repo-files-{}", std::process::id()));
@@ -106,7 +75,7 @@ fn ac01_ac04_workspace_builds_locked_and_lockfile_unchanged() {
 
 #[test]
 fn ac04_toolchain_is_pinned_with_components() {
-    let root = root();
+    let root = workspace_root();
     let text = fs::read_to_string(root.join("rust-toolchain.toml")).unwrap();
     let v: toml::Table = text.parse().unwrap();
     let tc = v["toolchain"].as_table().unwrap();
@@ -123,7 +92,7 @@ fn ac04_toolchain_is_pinned_with_components() {
 
 #[test]
 fn ac16_cli_builds_binary_alg_and_readme_names_it() {
-    let root = root();
+    let root = workspace_root();
     let text = fs::read_to_string(root.join("crates/cli/Cargo.toml")).unwrap();
     let v: toml::Table = text.parse().unwrap();
     let bins = v["bin"].as_array().unwrap();

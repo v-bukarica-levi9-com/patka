@@ -1,5 +1,7 @@
 //! Tests for the envelope types and `docs/diagnostics.md` (AC-10, AC-11).
 
+mod common;
+
 use model::diagnostic::{Diagnostic, DiagnosticCode, Severity};
 use model::output::Envelope;
 use model::status::Status;
@@ -12,11 +14,8 @@ fn to_json<T: serde::Serialize>(v: &T) -> Value {
 
 #[test]
 fn ac10_every_code_is_in_the_doc() {
-    let doc = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../docs/diagnostics.md"
-    ))
-    .unwrap();
+    let doc =
+        std::fs::read_to_string(common::workspace_root().join("docs/diagnostics.md")).unwrap();
     for code in DiagnosticCode::ALL {
         let name = to_json(code);
         let name = name.as_str().unwrap();

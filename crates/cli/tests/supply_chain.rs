@@ -2,6 +2,8 @@
 //! Each check is a pure function over a parsed table, so each "Breaks it"
 //! case of the spec is unit-tested on a made-up table.
 
+mod common;
+
 use std::collections::BTreeSet;
 use toml::Table;
 
@@ -119,7 +121,7 @@ fn parse(s: &str) -> Table {
 
 #[test]
 fn ac06_repo_deny_toml_passes_every_check() {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../deny.toml");
+    let path = common::workspace_root().join("deny.toml");
     let text = std::fs::read_to_string(path).expect("deny.toml is readable");
     let t = parse(&text);
     assert_eq!(check_sources(&t), Ok(()));
