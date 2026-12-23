@@ -17,6 +17,10 @@ use model::versions::VersionInfo;
 
 fn run(parsed: Result<args::Parsed, args::UsageError>) -> Outcome {
     let result = match parsed {
+        Ok(p) if p.help => {
+            tracing::debug!(command = "help", "{}", events::COMMAND_STARTED);
+            output::write_text(&args::usage_text()).map(|()| Outcome::Pass)
+        }
         Ok(p) if p.version => {
             tracing::debug!(command = "version", "{}", events::COMMAND_STARTED);
             let mut e = Envelope::new(Some("version".to_string()), exit::status(&Outcome::Pass));

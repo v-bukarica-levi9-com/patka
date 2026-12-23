@@ -25,12 +25,19 @@ fn command() -> Command {
             Arg::new("version")
                 .short('V')
                 .long("version")
+                .help("Print the versions as JSON")
                 .action(ArgAction::SetTrue),
         )
-        .arg(Arg::new("v").short('v').action(ArgAction::Count))
+        .arg(
+            Arg::new("v")
+                .short('v')
+                .help("Log more on stderr (-vv for the most)")
+                .action(ArgAction::Count),
+        )
         .arg(
             Arg::new("q")
                 .short('q')
+                .help("Log only errors on stderr")
                 .action(ArgAction::SetTrue)
                 .conflicts_with("v"),
         )
@@ -38,8 +45,14 @@ fn command() -> Command {
             Arg::new("help")
                 .short('h')
                 .long("help")
+                .help("Print this help text")
                 .action(ArgAction::SetTrue),
         )
+}
+
+/// The help text of `alg`, without ANSI.
+pub fn usage_text() -> String {
+    command().render_help().to_string()
 }
 
 /// The message of a usage error: it names the wrong token. The token comes from clap's error
@@ -104,6 +117,22 @@ mod tests {
                 quiet: false
             })
         );
+    }
+
+    #[test]
+    fn usage_text_names_the_options() {
+        let t = usage_text();
+        for w in ["alg", "-v", "-q", "--version"] {
+            assert!(t.contains(w), "{w}");
+        }
+        assert!(!t.contains('\u{1b}'));
+    }
+
+    #[test]
+    fn help_with_a_bad_argument_is_an_error() {
+        assert!(parse(["alg", "-h", "--bogus"]).is_err());
+        assert!(parse(["alg", "-h", "validate"]).is_err());
+        assert!(parse(["alg", "-h", "-v", "-q"]).is_err());
     }
 
     #[test]
