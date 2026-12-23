@@ -94,3 +94,24 @@ fn ac14_file_stdout_exits_0_with_one_object() {
     assert_one_object(&bytes);
     std::fs::remove_dir_all(&dir).expect("cleanup");
 }
+
+#[test]
+fn ac11_repeated_version_flags_count_once() {
+    for args in [&["-V", "--version"][..], &["--version", "--version"]] {
+        let out = run_alg(args);
+        assert_eq!(out.status.code(), Some(0), "{args:?}");
+        assert_eq!(assert_one_object(&out.stdout), expected(), "{args:?}");
+    }
+}
+
+#[test]
+fn ac14_closed_stdout_has_no_panic() {
+    let out = Command::new("sh")
+        .args(["-c", "exec \"$0\" --version >&-"])
+        .arg(env!("CARGO_BIN_EXE_alg"))
+        .stderr(Stdio::piped())
+        .output()
+        .expect("run sh");
+    assert_eq!(out.status.code(), Some(0));
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("panicked at"));
+}
