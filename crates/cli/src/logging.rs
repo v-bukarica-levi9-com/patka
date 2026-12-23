@@ -2,15 +2,13 @@
 
 use tracing::level_filters::LevelFilter;
 
-use crate::args::Parsed;
-
 /// The level of the flags: `-q` error, none info, `-v` debug, `-vv` or more trace (A-09).
-pub fn level(parsed: Option<&Parsed>) -> LevelFilter {
-    match parsed {
-        Some(p) if p.quiet => LevelFilter::ERROR,
-        Some(p) if p.verbose == 1 => LevelFilter::DEBUG,
-        Some(p) if p.verbose >= 2 => LevelFilter::TRACE,
-        _ => LevelFilter::INFO,
+pub fn level(verbose: u8, quiet: bool) -> LevelFilter {
+    match (quiet, verbose) {
+        (true, _) => LevelFilter::ERROR,
+        (_, 0) => LevelFilter::INFO,
+        (_, 1) => LevelFilter::DEBUG,
+        _ => LevelFilter::TRACE,
     }
 }
 
@@ -31,22 +29,13 @@ pub fn init(level: LevelFilter) {
 mod tests {
     use super::*;
 
-    fn flags(verbose: u8, quiet: bool) -> Parsed {
-        Parsed {
-            version: false,
-            help: false,
-            verbose,
-            quiet,
-        }
-    }
-
     #[test]
     fn levels_follow_the_flags() {
-        assert_eq!(level(Some(&flags(0, true))), LevelFilter::ERROR);
-        assert_eq!(level(Some(&flags(0, false))), LevelFilter::INFO);
-        assert_eq!(level(Some(&flags(1, false))), LevelFilter::DEBUG);
-        assert_eq!(level(Some(&flags(2, false))), LevelFilter::TRACE);
-        assert_eq!(level(Some(&flags(5, false))), LevelFilter::TRACE);
-        assert_eq!(level(None), LevelFilter::INFO);
+        assert_eq!(level(0, true), LevelFilter::ERROR);
+        assert_eq!(level(0, false), LevelFilter::INFO);
+        assert_eq!(level(1, false), LevelFilter::DEBUG);
+        assert_eq!(level(2, false), LevelFilter::TRACE);
+        assert_eq!(level(5, false), LevelFilter::TRACE);
+        assert_eq!(level(0, false), LevelFilter::INFO);
     }
 }
