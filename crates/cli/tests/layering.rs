@@ -53,7 +53,7 @@ fn check(edges: &[(&str, &str, &str)]) -> Vec<String> {
         let msg = if from == "app" && to == "cli" {
             "`app` may never use `cli`".to_string()
         } else if to == "cli" {
-            "no crate may use `cli`".to_string()
+            format!("no crate may use `cli`, found in `{from}`")
         } else if ok.is_empty() {
             format!("`{from}` may use nothing in the workspace, found `{to}`")
         } else {
@@ -257,7 +257,11 @@ mod unit {
         ));
         assert!(has(
             &[("verify", "cli", "normal")],
-            "no crate may use `cli`"
+            "no crate may use `cli`, found in `verify`"
+        ));
+        assert!(has(
+            &[("testgen", "cli", "dev")],
+            "no crate may use `cli`, found in `testgen` (dev-dependency)"
         ));
         assert!(has(
             &[("app", "cli", "normal")],
