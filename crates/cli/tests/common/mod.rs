@@ -87,6 +87,15 @@ pub fn run_alg(args: &[&str]) -> std::process::Output {
 /// AC-08: stdout is exactly one JSON object, one `\n`, then nothing; it validates against the
 /// envelope schema. Returns the object.
 pub fn assert_one_object(stdout: &[u8]) -> serde_json::Value {
+    assert_eq!(
+        stdout.first(),
+        Some(&b'{'),
+        "the first byte of stdout must be `{{`: no whitespace or log text before the object"
+    );
+    assert!(
+        stdout.ends_with(b"}\n"),
+        "the last two bytes of stdout must be `}}` and `\\n`"
+    );
     let mut stream = serde_json::Deserializer::from_slice(stdout).into_iter::<serde_json::Value>();
     let value = stream
         .next()
