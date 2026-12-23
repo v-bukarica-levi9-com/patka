@@ -3,18 +3,22 @@
 mod args;
 mod error;
 mod exit;
+mod logging;
 mod output;
 
 use std::process::ExitCode;
+use std::time::Instant;
 
 use exit::{ErrorKind, Outcome};
 use model::diagnostic::Diagnostic;
+use model::events;
 use model::output::Envelope;
 use model::versions::VersionInfo;
 
-fn run(argv: Vec<std::ffi::OsString>) -> Outcome {
-    let result = match args::parse(argv) {
+fn run(parsed: Result<args::Parsed, args::UsageError>) -> Outcome {
+    let result = match parsed {
         Ok(p) if p.version => {
+            tracing::debug!(command = "version", "{}", events::COMMAND_STARTED);
             let mut e = Envelope::new(Some("version".to_string()), exit::status(&Outcome::Pass));
             e.result = Some(VersionInfo::current());
             output::write_envelope(&e).map(|()| Outcome::Pass)
@@ -22,7 +26,10 @@ fn run(argv: Vec<std::ffi::OsString>) -> Outcome {
         Ok(_) => usage("no command given: use --version".to_string()),
         Err(u) => usage(u.message),
     };
-    result.unwrap_or(Outcome::Error(ErrorKind::Tool))
+    result.unwrap_or_else(|e| {
+        tracing::error!(error = %e, "cannot write the output");
+        Outcome::Error(ErrorKind::Tool)
+    })
 }
 
 fn usage(message: String) -> Result<Outcome, error::CliError> {
@@ -32,7 +39,25 @@ fn usage(message: String) -> Result<Outcome, error::CliError> {
     output::write_envelope(&e).map(|()| outcome)
 }
 
+fn status_name(outcome: &Outcome) -> String {
+    match serde_json::to_value(exit::status(outcome)) {
+        Ok(serde_json::Value::String(s)) => s,
+        _ => String::new(),
+    }
+}
+
 fn main() -> ExitCode {
-    let outcome = run(std::env::args_os().collect());
-    ExitCode::from(exit::exit_code(&outcome))
+    let start = Instant::now();
+    let parsed = args::parse(std::env::args_os());
+    logging::init(logging::level(parsed.as_ref().ok()));
+    let outcome = run(parsed);
+    let code = exit::exit_code(&outcome);
+    tracing::info!(
+        status = %status_name(&outcome),
+        exit_code = code,
+        duration_ms = start.elapsed().as_millis() as u64,
+        "{}",
+        events::COMMAND_FINISHED
+    );
+    ExitCode::from(code)
 }
