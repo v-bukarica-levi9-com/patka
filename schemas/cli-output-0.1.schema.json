@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://algorithm-language.invalid/schemas/cli-output-0.1.schema.json",
+  "title": "alg CLI output envelope 0.1",
+  "type": "object",
+  "required": ["schemaVersion", "command", "status", "diagnostics", "artifacts", "result"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": "0.1" },
+    "command": { "type": ["string", "null"] },
+    "status": { "enum": ["PASS", "FAIL", "UNKNOWN", "NOT_RUN", "ERROR"] },
+    "diagnostics": { "type": "array", "items": { "$ref": "#/$defs/diagnostic" } },
+    "artifacts": { "type": "array", "items": { "$ref": "#/$defs/artifact" } },
+    "result": true
+  },
+  "$defs": {
+    "diagnostic": {
+      "type": "object",
+      "required": ["code", "severity", "message", "elementId", "location", "graphVersion", "jsonPointer"],
+      "additionalProperties": false,
+      "properties": {
+        "code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
+        "severity": { "enum": ["error", "warning"] },
+        "message": { "type": "string" },
+        "elementId": { "type": ["string", "null"] },
+        "location": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["function", "block"],
+              "additionalProperties": false,
+              "properties": {
+                "function": { "type": "string" },
+                "block": { "type": "string" }
+              }
+            }
+          ]
+        },
+        "graphVersion": { "type": ["integer", "null"], "minimum": 0 },
+        "jsonPointer": { "type": ["string", "null"] }
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "required": ["kind", "path", "sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string" },
+        "path": { "type": "string" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    }
+  }
+}
