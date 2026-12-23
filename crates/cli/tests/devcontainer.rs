@@ -298,3 +298,184 @@ fn ac07_no_unpinned_install_line() {
     let bad = unpinned_install_lines(&dockerfile());
     assert!(bad.is_empty(), "unpinned install lines: {bad:?}");
 }
+
+// ---- Rust toolchain used inside the image (AC-07, THR-03) ----
+
+/// The toolchain names a command line selects: `rustup toolchain install|uninstall <x>`,
+/// `rustup install <x>`, `rustup default <x>`, `cargo +<x> ...` and `--default-toolchain <x>`.
+/// `none` is not a toolchain.
+fn toolchain_refs(lines: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    for c in commands(lines) {
+        let t: Vec<&str> = c.split_whitespace().collect();
+        let after = |n: usize| t.get(n).filter(|x| !x.starts_with('-')).copied();
+        if t.first() == Some(&"rustup") {
+            let name = match (t.get(1).copied(), t.get(2).copied()) {
+                (Some("toolchain"), Some("install" | "uninstall")) => after(3),
+                (Some("install" | "default"), _) => after(2),
+                _ => None,
+            };
+            out.extend(name.map(str::to_string));
+        }
+        if t.first() == Some(&"cargo") {
+            out.extend(
+                t.get(1)
+                    .and_then(|x| x.strip_prefix('+'))
+                    .map(str::to_string),
+            );
+        }
+        for (i, w) in t.iter().enumerate() {
+            if *w == "--default-toolchain" {
+                out.extend(t.get(i + 1).map(|x| x.to_string()));
+            } else if let Some(v) = w.strip_prefix("--default-toolchain=") {
+                out.push(v.to_string());
+            }
+        }
+    }
+    out.retain(|n| n != "none");
+    out
+}
+
+/// Every toolchain name that is not exactly the pin.
+fn bad_toolchain_refs(lines: &[String], pin: &str) -> Vec<String> {
+    toolchain_refs(lines)
+        .into_iter()
+        .filter(|n| n != pin)
+        .collect()
+}
+
+fn run_lines(cmd: &str) -> Vec<String> {
+    vec![format!("RUN {cmd}")]
+}
+
+#[test]
+fn ac07_toolchain_ref_examples_fail() {
+    for cmd in [
+        "rustup toolchain install stable --profile minimal",
+        "cargo +stable install --locked cargo-deny@0.22.3",
+        "rustup default stable",
+        "rustup default nightly",
+        "rustup toolchain uninstall stable",
+        "rustup install nightly-2026-01-01",
+        "cargo +1.99.0 install --locked cargo-deny@0.22.3",
+        "curl x | sh -s -- -y --default-toolchain beta",
+    ] {
+        assert!(
+            !bad_toolchain_refs(&run_lines(cmd), "1.100.1").is_empty(),
+            "{cmd}"
+        );
+    }
+}
+
+#[test]
+fn ac07_toolchain_ref_examples_pass() {
+    for cmd in [
+        "cargo +1.100.1 install --locked cargo-deny@0.22.3",
+        "rustup default 1.100.1",
+        "curl x | sh -s -- -y --default-toolchain none --profile minimal",
+        "cargo install --locked cargo-deny@0.22.3",
+    ] {
+        assert!(
+            bad_toolchain_refs(&run_lines(cmd), "1.100.1").is_empty(),
+            "{cmd}"
+        );
+    }
+}
+
+fn toolchain_pin() -> String {
+    let v: toml::Table = read("rust-toolchain.toml").parse().expect("toml");
+    v["toolchain"]["channel"]
+        .as_str()
+        .expect("[toolchain] channel")
+        .to_string()
+}
+
+/// The folder a `COPY ... rust-toolchain.toml <dir>/rust-toolchain.toml` puts the file in.
+fn copied_toolchain_dir(lines: &[String]) -> Option<String> {
+    lines.iter().find_map(|l| {
+        let t: Vec<&str> = l.strip_prefix("COPY ")?.split_whitespace().collect();
+        let t: Vec<&str> = t.into_iter().filter(|x| !x.starts_with("--")).collect();
+        let (src, dst) = (t.first()?, t.last()?);
+        (*src == "rust-toolchain.toml")
+            .then(|| {
+                dst.trim_end_matches("rust-toolchain.toml")
+                    .trim_end_matches('/')
+            })
+            .filter(|d| !d.is_empty())
+            .map(str::to_string)
+    })
+}
+
+/// True when the cargo-deny install uses the pin: `cargo +<pin>`, or it runs in `dir`
+/// (a `cd dir` before it in the same RUN, or a WORKDIR to it).
+fn deny_install_uses_pin(lines: &[String], pin: &str, version_arg: &str) -> bool {
+    let dir = copied_toolchain_dir(lines);
+    let mut workdir: Option<String> = None;
+    for l in lines {
+        if let Some(w) = l.strip_prefix("WORKDIR ") {
+            workdir = Some(w.trim().to_string());
+        }
+        let Some(run) = l.strip_prefix("RUN ") else {
+            continue;
+        };
+        let mut cwd = workdir.clone();
+        for c in commands(&[format!("RUN {run}")]) {
+            if let Some(d) = c.strip_prefix("cd ") {
+                cwd = Some(d.trim().to_string());
+            } else if is_pinned_deny_install(&c, version_arg) {
+                let plus = c.split_whitespace().nth(1) == Some(&format!("+{pin}")[..]);
+                if plus || (dir.is_some() && cwd == dir) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+#[test]
+fn ac07_deny_install_pin_examples() {
+    let l = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let copy = "COPY --chown=vscode rust-toolchain.toml /tmp/t/rust-toolchain.toml";
+    let inst = "cargo install --locked cargo-deny@${CARGO_DENY_VERSION}";
+    let ok = l(&[copy, &format!("RUN cd /tmp/t && {inst}")]);
+    assert!(deny_install_uses_pin(&ok, "1.100.1", "0.22.3"));
+    let ok = l(&[copy, "WORKDIR /tmp/t", &format!("RUN {inst}")]);
+    assert!(deny_install_uses_pin(&ok, "1.100.1", "0.22.3"));
+    let ok = l(&[&format!("RUN cargo +1.100.1 {}", &inst[6..])]);
+    assert!(deny_install_uses_pin(&ok, "1.100.1", "0.22.3"));
+    assert!(!deny_install_uses_pin(
+        &l(&[copy, &format!("RUN {inst}")]),
+        "1.100.1",
+        "0.22.3"
+    ));
+    assert!(!deny_install_uses_pin(
+        &l(&[copy, &format!("RUN cd /other && {inst}")]),
+        "1.100.1",
+        "0.22.3"
+    ));
+    assert!(!deny_install_uses_pin(
+        &l(&[&format!("RUN cd /tmp/t && {inst}")]),
+        "1.100.1",
+        "0.22.3"
+    ));
+}
+
+#[test]
+fn ac07_thr03_dockerfile_uses_only_the_pinned_rust_toolchain() {
+    let pin = toolchain_pin();
+    assert!(is_exact_version(&pin), "{pin}");
+    let lines = dockerfile();
+    let bad = bad_toolchain_refs(&lines, &pin);
+    assert!(bad.is_empty(), "toolchain refs that are not {pin}: {bad:?}");
+    let a = args(&lines);
+    assert!(
+        deny_install_uses_pin(&lines, &pin, &a["CARGO_DENY_VERSION"]),
+        "cargo-deny must be built with the toolchain {pin}"
+    );
+    if copied_toolchain_dir(&lines).is_some() {
+        let v: serde_json::Value = serde_json::from_str(&read(".devcontainer/devcontainer.json"))
+            .expect("devcontainer.json is plain JSON");
+        assert_eq!(v["build"]["context"], "..");
+    }
+}

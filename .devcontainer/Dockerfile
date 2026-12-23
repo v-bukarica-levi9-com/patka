@@ -24,7 +24,6 @@ RUN curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-l
 
 USER vscode
 ENV PATH=/home/vscode/.cargo/bin:${PATH}
-RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --default-toolchain none --profile minimal \
-    && rustup toolchain install stable --profile minimal \
-    && cargo +stable install --locked cargo-deny@${CARGO_DENY_VERSION} \
-    && rustup toolchain uninstall stable
+RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --default-toolchain none --profile minimal
+COPY --chown=vscode rust-toolchain.toml /tmp/alg-toolchain/rust-toolchain.toml
+RUN cd /tmp/alg-toolchain && cargo install --locked cargo-deny@${CARGO_DENY_VERSION}
