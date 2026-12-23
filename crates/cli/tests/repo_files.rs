@@ -120,3 +120,15 @@ fn ac04_toolchain_is_pinned_with_components() {
     assert!(comps.contains(&"rustfmt") && comps.contains(&"clippy"));
     assert!(root.join("Cargo.lock").is_file());
 }
+
+#[test]
+fn ac16_cli_builds_binary_alg_and_readme_names_it() {
+    let root = root();
+    let text = fs::read_to_string(root.join("crates/cli/Cargo.toml")).unwrap();
+    let v: toml::Table = text.parse().unwrap();
+    let bins = v["bin"].as_array().unwrap();
+    assert!(bins.iter().any(|b| b["name"].as_str() == Some("alg")));
+    let readme = fs::read_to_string(root.join("README.md")).unwrap();
+    assert!(readme.contains("`alg`"));
+    assert!(readme.contains("cargo run -p cli -- --version"));
+}

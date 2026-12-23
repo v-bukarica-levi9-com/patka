@@ -286,6 +286,12 @@ names the missing part, and stops. It never shows a raw linker error. The same t
 
 ### Build and try the CLI
 
+The package `cli` builds the binary `alg`. Check it with:
+
+```sh
+cargo run -p cli -- --version
+```
+
 ```sh
 cargo build
 cargo run -p cli -- validate examples/sum.graph.json
