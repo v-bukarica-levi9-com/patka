@@ -60,6 +60,20 @@ fn ac12_usage_error_finished_is_error_2() {
         l.contains("status=ERROR") && l.contains("exit_code=2"),
         "{l}"
     );
+    let started = err
+        .lines()
+        .position(|l| l.contains("command_started"))
+        .unwrap_or_else(|| panic!("no command_started: {err}"));
+    let finished = err.lines().position(|l| l.contains("command_finished"));
+    assert!(finished.is_some_and(|f| started < f), "{err}");
+}
+
+#[test]
+fn ac12_quiet_usage_error_logs_no_started() {
+    let out = run_alg(&["-q", "--bogus"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert_one_object(&out.stdout);
+    assert!(!stderr_of(&out).contains("command_started"));
 }
 
 #[test]

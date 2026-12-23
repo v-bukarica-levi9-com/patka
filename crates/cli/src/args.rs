@@ -15,6 +15,28 @@ pub struct Parsed {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UsageError {
     pub message: String,
+    /// Count of `v` in the short-flag clusters seen in argv (best effort).
+    pub verbose: u8,
+    /// `-q` seen in argv (best effort).
+    pub quiet: bool,
+}
+
+/// Best-effort scan of the arguments for `-v` and `-q`, stopping at `--`, so the log level
+/// follows the flags even when clap refuses the command line.
+fn scan_flags(argv: &[std::ffi::OsString]) -> (u8, bool) {
+    let (mut verbose, mut quiet) = (0u8, false);
+    for arg in argv.iter().skip(1) {
+        let Some(arg) = arg.to_str() else { continue };
+        if arg == "--" {
+            break;
+        }
+        if let Some(cluster) = arg.strip_prefix('-').filter(|c| !c.starts_with('-')) {
+            let vs = cluster.chars().filter(|c| *c == 'v').count();
+            verbose = verbose.saturating_add(u8::try_from(vs).unwrap_or(u8::MAX));
+            quiet |= cluster.contains('q');
+        }
+    }
+    (verbose, quiet)
 }
 
 fn command() -> Command {
@@ -83,14 +105,20 @@ where
     I: IntoIterator<Item = T>,
     T: Into<std::ffi::OsString> + Clone,
 {
+    let argv: Vec<std::ffi::OsString> = argv.into_iter().map(Into::into).collect();
+    let (verbose, quiet) = scan_flags(&argv);
     let m = command()
-        .try_get_matches_from(argv)
+        .try_get_matches_from(&argv)
         .map_err(|e| UsageError {
             message: usage_message(&e),
+            verbose,
+            quiet,
         })?;
     if !m.get_flag("version") && !m.get_flag("help") {
         return Err(UsageError {
             message: "a subcommand is required".to_string(),
+            verbose,
+            quiet,
         });
     }
     Ok(Parsed {
@@ -143,6 +171,20 @@ mod tests {
     #[test]
     fn v_and_q_conflict() {
         assert!(parse(["alg", "-v", "-q"]).is_err());
+    }
+
+    fn scan(argv: &[&str]) -> (u8, bool) {
+        let e = parse(argv.iter().copied()).unwrap_err();
+        (e.verbose, e.quiet)
+    }
+
+    #[test]
+    fn usage_errors_carry_the_verbosity_flags() {
+        assert_eq!(scan(&["alg", "-vv", "--bogus"]), (2, false));
+        assert_eq!(scan(&["alg", "-q", "--bogus"]), (0, true));
+        assert_eq!(scan(&["alg", "--bogus"]), (0, false));
+        assert_eq!(scan(&["alg", "--", "-vv"]), (0, false));
+        assert_eq!(scan(&["alg", "-vq"]), (1, true));
     }
 
     fn msg(argv: &[&str]) -> String {
