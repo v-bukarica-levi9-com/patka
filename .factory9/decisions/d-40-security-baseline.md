@@ -15,7 +15,7 @@ question: "Q-19"
 
 Answered at the decisions gate on 2026-12-23 by vedran.bukarica (Q-19): "Accept as recommended".
 
-Earlier reasoning: NFR-02. Memory limits behave differently on macOS and Linux (research question).
+Earlier reasoning: NFR-02. Memory limits behave differently on macOS and Linux (research question `process-limits-macos-linux-windows`, which also covers Windows).
 
 ## Alternatives
 

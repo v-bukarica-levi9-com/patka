@@ -13,7 +13,7 @@ question: "Q-28"
 
 ## Reason
 
-Answered at the decisions gate on 2026-12-23 by vedran.bukarica (Q-28): "Accept as recommended". Adapted on 2026-12-23 to the Q-29 answer (a Tauri desktop app instead of a local server, D-62). Was: bind to 127.0.0.1, use a per-session token and check Origin. With no HTTP server, those threats (cross-site requests from other pages, DNS rebinding) no longer apply. The same aim, that only the IDE can drive compile and run (D-40), now depends on loading only bundled content and allowing only the app's own commands. How Tauri capabilities and the CSP work is research question `tauri-desktop-app`.
+Answered at the decisions gate on 2026-12-23 by vedran.bukarica (Q-28): "Accept as recommended". Adapted on 2026-12-23 to the Q-29 answer (a Tauri desktop app instead of a local server, D-62). Was: bind to 127.0.0.1, use a per-session token and check Origin. With no HTTP server, those threats (cross-site requests from other pages, DNS rebinding) no longer apply. The same aim, that only the IDE can drive compile and run (D-40), now depends on loading only bundled content and allowing only the app's own commands. How Tauri capabilities and the CSP work is assumption A-03 in the intake review, checked by the Tauri app shell row.
 
 Added detail kept from the earlier revision: the core of D-55 is a Wasm module, and a strict CSP blocks Wasm compilation unless script-src includes 'wasm-unsafe-eval'. That keyword allows Wasm only, not JavaScript eval.
 

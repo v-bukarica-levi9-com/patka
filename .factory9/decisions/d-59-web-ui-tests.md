@@ -13,7 +13,7 @@ question: "Q-28"
 
 ## Reason
 
-Answered at the decisions gate on 2026-12-23 by vedran.bukarica (Q-28): "Accept as recommended". Adapted on 2026-12-23 to the Q-29 answer (a Tauri desktop app, D-62). Was: Playwright against the IDE served by a local process. Playwright cannot drive a Tauri window, so the full scenario runs against the UI with the commands replaced by a test double. A WebDriver smoke test checks the real app. As far as the intake reviewer knows, tauri-driver works on Linux and Windows but not on macOS, so the macOS app is checked by hand. This is research question `tauri-e2e-testing`. The architect may change the split between Playwright and WebDriver.
+Answered at the decisions gate on 2026-12-23 by vedran.bukarica (Q-28): "Accept as recommended". Adapted on 2026-12-23 to the Q-29 answer (a Tauri desktop app, D-62). Was: Playwright against the IDE served by a local process. Playwright cannot drive a Tauri window, so the full scenario runs against the UI with the commands replaced by a test double. A WebDriver smoke test checks the real app. As far as the intake reviewer knows, tauri-driver works on Linux and Windows but not on macOS, so the macOS app is checked by hand. This is assumption A-04 in the intake review, checked by the first IDE e2e test row. The architect may change the split between Playwright and WebDriver.
 
 Earlier reasoning: the reviewer comment asks for automated tests per work item (D-52) and an end-to-end MVP from graphical design to verification (D-53). D-39 covers the CLI path only.
 

@@ -12,7 +12,7 @@ owner: architect
 
 ## Reason
 
-The Q-26 answer (D-56) rules out a framework but names no build tool or package manager. The Q-25 answer (D-55) needs the core in the browser. Vite and pnpm were part of the earlier recommendation and work without a framework. The `wasm` crate adds one crate to the accepted D-31 layout and depends only toward model, as D-31 requires. Updated 2026-12-23 for the Q-29 answer: the bundle goes into the desktop app instead of the CLI binary. This is the intake reviewer's proposal. The state of the Rust-to-browser Wasm tools is research question `rust-wasm-browser-build`.
+The Q-26 answer (D-56) rules out a framework but names no build tool or package manager. The Q-25 answer (D-55) needs the core in the browser. Vite and pnpm were part of the earlier recommendation and work without a framework. The `wasm` crate adds one crate to the accepted D-31 layout and depends only toward model, as D-31 requires. Updated 2026-12-23 for the Q-29 answer: the bundle goes into the desktop app instead of the CLI binary. This is the intake reviewer's proposal. The state of the Rust-to-browser Wasm tools is assumption A-02 in the intake review, checked by the browser core build row.
 
 ## Alternatives
 

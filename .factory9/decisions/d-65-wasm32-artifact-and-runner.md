@@ -12,9 +12,9 @@ owner: architect
 
 ## Reason
 
-D-50 (Q-23) puts wasm32 in the first release. The material says nothing about its form. A module with no imports fits a language with no I/O and needs no WASI version choice. An embedded runtime gives the verify crate the same control over time and memory as child processes (NFR-02), and it runs on every host. Keeping wasm32 execution out of the IDE follows the Q-25 answer (compile and verify stay in the CLI). This is the intake reviewer's proposal. Runtime limits and versions are research question `wasmtime-embedding-limits`.
+D-50 (Q-23) puts wasm32 in the first release. The material says nothing about its form. A module with no imports fits a language with no I/O and needs no WASI version choice. An embedded runtime gives the verify crate the same control over time and memory as child processes (NFR-02), and it runs on every host. Keeping wasm32 execution out of the IDE follows the Q-25 answer (compile and verify stay in the CLI). This is the intake reviewer's proposal. Runtime limits and versions are assumption A-05 in the intake review, checked by the wasm32 compiler and runner row.
 
-If the backend spike chooses Cranelift (D-12), wasm32 needs its own emitter that turns the graph's control flow (br, condbr, loops) into Wasm's structured control flow (research question `wasm-structured-control-flow`).
+If the backend spike chooses Cranelift (D-12), wasm32 needs its own emitter that turns the graph's control flow (br, condbr, loops) into Wasm's structured control flow (assumption A-06 in the intake review, checked by the WP-08a spike).
 
 ## Alternatives
 

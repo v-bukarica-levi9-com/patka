@@ -18,7 +18,7 @@ Answered at the decisions gate on 2026-12-23 by vedran.bukarica (Q-23): "First r
 What follows from it:
 - Windows x86_64 is a second instruction set and a third object format (COFF) and calling convention. REQ-07 ("runs on the target platform") needs a Windows x86_64 machine, which the Linux ARM64 workers are not. How it is built and checked is asked in Q-31 (D-64). The machine and CI runner are client facts (D-47, D-48).
 - wasm32 can be built and run on the Linux ARM64 workers in an embedded Wasm runtime (D-65).
-- Backend (D-12): LLVM has wasm32 and x86_64 Windows targets. Cranelift, as far as the intake reviewer knows, emits native code only, not Wasm (research question `llvm-cranelift-targets`).
+- Backend (D-12): LLVM has wasm32 and x86_64 Windows targets. Cranelift, as far as the intake reviewer knows, emits native code only, not Wasm (assumption A-01 in the intake review, checked by the WP-08a spike).
 
 Earlier reasoning: the reviewer comment of 2026-12-23 listed "Linux, Windows and macOS, plus WebAssembly"; neither spec file mentions Windows or WebAssembly (measured with grep).
 

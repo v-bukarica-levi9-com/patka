@@ -1,6 +1,6 @@
 # Intake review: Algorithm Language and Native Compilation (project kickoff)
 
-Date: 2026-12-22. Revised on 2026-12-23 after three decisions gates, all answered by vedran.bukarica: the first (22 answers, 1 comment), the second (Q-23 to Q-28) and the third (Q-29 to Q-31). · Reviewer: intake-reviewer · Work item: project-kickoff · Branch: project-kickoff
+Date: 2026-12-22. Revised on 2026-12-23 after three decisions gates, all answered by vedran.bukarica: the first (22 answers, 1 comment), the second (Q-23 to Q-28) and the third (Q-29 to Q-31). Revised again on 2026-12-23 after the fourth gate was rejected (comment by vedran.bukarica): the research list is cut to two questions, and six topics become assumptions to check in the work packages (see "Assumptions to check in the work packages"). · Reviewer: intake-reviewer · Work item: project-kickoff · Branch: project-kickoff
 
 ## Summary
 
@@ -13,6 +13,8 @@ The first release has these parts:
 - A graphical IDE as a Tauri desktop app (D-62). Its TypeScript UI uses a custom SVG editor with no Blockly (D-57, D-63). Validate and render run in the webview's Wasm core (D-55). Saving, the agent, compile and verify run on the native side.
 
 A backend spike runs before WP-03 (D-12, D-13).
+
+Research before the system spec covers two topics only: Windows linking and its licence terms, and process limits on macOS, Linux and Windows. Six other topics are assumptions A-01 to A-06, each checked by the roadmap row that needs it.
 
 Conditions: the client provides these facts by 2027-01-08:
 - the CI system, with macOS ARM64 and Windows x86_64 runners (D-47)
@@ -35,6 +37,8 @@ Conditions: the client provides these facts by 2027-01-08:
 | 2026-12-23: `grep -n -i -E "windows\|wasm\|webassembly\|linux\|IDE\|editor\|typescript\|markdown\|save"` on both spec files | No match for Windows, Wasm, WebAssembly, Linux or Markdown. Editor: MD:58, MD:331, MD:545 ("The compiler, editor and generators are deliverables"). TypeScript: only Langium (MD:509). |
 | 2026-12-23: `context_search` for a foundation skill and for the web UI, Windows and Wasm | It returned only the two spec files. There is no foundation skill, so the web UI rows are recommended from the stack. |
 | 2026-12-23 (second revision): `context_search "foundation skill web UI Wasm Windows target Blockly SVG editor"` | It returned only the two spec files again (Blockly appears only as a research candidate, MD:512). |
+| 2026-12-23 (fourth revision): `grep -rn research .factory9/decisions` | 8 references to research questions in D-12, D-40, D-50, D-59, D-61, D-64, D-65 and D-66. The six that name a dropped topic now name an assumption A-01 to A-06; D-40 and D-64 keep the two research questions. |
+| 2026-12-23 (fourth revision): `ls knowledge/` | 8 untracked files from the failed research run. The intake review does not rely on them; the research step rewrites the two kept ones. |
 | 2026-12-23 (third revision): `grep -l -i "serve\|playwright\|D-62\|D-63\|D-64\|blockly\|127.0.0.1"` over the decision records | 25 records refer to the local server, Playwright, Blockly or the three answered decisions. Each was checked against the new answers, and the ones that changed are listed under F-25. |
 
 There is nothing to build or test: there is no build file and no code.
@@ -82,7 +86,7 @@ The status after the gates is in brackets.
 
 **F-09 Reliability: the status mapping was incomplete.** [Settled by Q-11: D-25.]
 
-**F-10 Security: untrusted graphs and generated native code run on users' machines and on factory workers.** NFR-02 (MD:374). [Baseline settled by Q-19: D-40. Process limits differ by OS (research question `process-limits-macos-linux-windows`). The IDE's attack surface is now the Tauri command boundary: D-61.]
+**F-10 Security: untrusted graphs and generated native code run on users' machines and on factory workers.** NFR-02 (MD:374). [Baseline settled by Q-19: D-40. Process limits differ by OS (research question `process-limits-macos-linux-windows`, kept at the fourth gate). The IDE's attack surface is now the Tauri command boundary: D-61.]
 
 **F-11 Reliability (reproducibility): AC-01 depends on a non-deterministic LLM.** [Settled by Q-09: D-20, with recorded replies. The provider is a client fact: D-21.]
 
@@ -109,10 +113,10 @@ The status after the gates is in brackets.
 **F-22 Functional suitability: the Q-25 answer gave no path from the IDE to the native core.** [Settled by Q-29: D-62, a Tauri desktop app. The intake reviewer's default for its structure is D-67: an `app` crate linking the same core crates as the CLI, with Tauri commands that use the CLI's JSON Schemas.]
 
 **F-23 Portability: Windows x86_64 cannot be built or checked on the factory workers.** Evidence: `uname -sm`. [Settled by Q-31: D-64, a Windows CLI that compiles and verifies on a Windows x86_64 machine. Still open:
-- The Windows CLI links artifacts on the user's machine, so it needs a linker and the Windows import libraries there. Which ones, and their licence terms, is research question `windows-msvc-linking`.
+- The Windows CLI links artifacts on the user's machine, so it needs a linker and the Windows import libraries there. Which ones, and their licence terms, is research question `windows-msvc-linking` (kept at the fourth gate).
 - The machine and CI runner are client facts (D-47, D-48).]
 
-**F-24 Maintainability: wasm32 shapes the backend and the crate layout.** [Assumed defaults: D-65 (a module with no imports, run in embedded wasmtime) and D-66 (browser core build). If Cranelift wins the spike, wasm32 needs its own emitter (D-12).]
+**F-24 Maintainability: wasm32 shapes the backend and the crate layout.** [Assumed defaults: D-65 (a module with no imports, run in embedded wasmtime) and D-66 (browser core build). If Cranelift wins the spike, wasm32 needs its own emitter (D-12). The tool facts behind them are assumptions A-01, A-02, A-05 and A-06, not researched now.]
 
 **F-25 Portability, security and maintainability (new): the Q-29 answer changes six accepted foundation rows.** Evidence: the grep in Commands run. The Q-28 answer was accepted while the IDE still had a local server. The following records keep the intent of their accepted answers and adapt the mechanism, each with a "Was:" line:
 - D-59 tests: Playwright drives the UI with a test double for the Tauri commands, and a WebDriver (tauri-driver) smoke test checks the real app on Linux. The macOS app is checked by hand.
@@ -128,9 +132,24 @@ Two assumed defaults are new:
 
 One client fact is new: D-69. As far as the intake reviewer knows, a downloaded macOS app needs Developer ID signing and notarization, or Gatekeeper blocks it. The architect may change D-67 and D-68.
 
+**F-26 Maintainability (process, new at the fourth revision): eight large research questions made the research step fail.** Evidence: the gate comment of 2026-12-23 ("one quote out of eight large questions did not match its page"). [Settled by the comment: two research questions with at most 10 facts each and one short quote per fact; the other six are assumptions below.]
+
+## Assumptions to check in the work packages
+
+These were research questions until the fourth gate. They are not researched now (gate comment of 2026-12-23). Each is what the intake reviewer believes, not a checked fact. The roadmap row named here checks it first and records the result. If an assumption is wrong, the row reports it and the named decision is revisited.
+
+| Id | Assumption | Decisions | Checked by |
+|---|---|---|---|
+| A-01 | LLVM has wasm32 and x86_64 Windows (COFF) targets usable from Rust; Cranelift emits native code (including AArch64 and x86_64) but no Wasm output. | D-12, D-50 | WP-08a backend spike (a spike criterion) |
+| A-02 | A Rust crate set with no file, process or network access builds for wasm32-unknown-unknown and is exposed to TypeScript through wasm-bindgen with a pinned version; wasm-pack is optional. | D-66 | the browser core build row |
+| A-03 | A Tauri app can allow only its own commands through capability settings, with no shell, file system or HTTP plugin, and its CSP can allow Wasm through 'wasm-unsafe-eval'. | D-61, D-67 | the Tauri app shell row |
+| A-04 | tauri-driver (WebDriver) drives the real app on Linux, not on macOS; Playwright can drive the UI in Chromium and WebKit with a test double for the Tauri commands. | D-59 | the first IDE e2e test row |
+| A-05 | An embedded wasmtime can limit a module's run time (fuel or epoch interruption) and memory, and runs on Linux ARM64, macOS ARM64 and Windows x86_64. | D-65 | the wasm32 compiler and runner row |
+| A-06 | The graph's control flow (br, condbr, loops with no recursion) can be emitted as Wasm structured control flow by a known algorithm (for example a relooper or stackifier) if Cranelift is chosen. | D-12, D-65 | WP-08a backend spike (only if Cranelift is a candidate winner) |
+
 ## Open questions
 
-No question is open for the approver.
+No question is open for the approver. The fourth gate's comment is acted on in the files, so it needs no question.
 
 Answered at the gates on 2026-12-23 (vedran.bukarica). These are not asked again:
 
@@ -195,3 +214,4 @@ Client facts (not asked at the gate; the intake reviewer proposed the due dates)
 - The exhaustive check (D-54) needs a not-applicable result in the report schema.
 - Each NFR goes to the rows that implement it (F-03). Each item of the comment's list maps to at least one row (D-53).
 - WP-09, REQ-16 and REQ-17 belong to the later iteration (D-10, D-18).
+- Each assumption A-01 to A-06 becomes an acceptance criterion of the row named in its "Checked by" column: the row records whether the assumption held, with its source.
