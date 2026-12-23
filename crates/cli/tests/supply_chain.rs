@@ -101,9 +101,9 @@ fn check_advisories(t: &Table) -> Result<(), String> {
 
 fn check_bans(t: &Table) -> Result<(), String> {
     match str_setting(t, "bans", "multiple-versions") {
-        Some("warn" | "deny") => Ok(()),
+        Some("warn") => Ok(()),
         other => Err(format!(
-            "[bans] multiple-versions must be warn or deny, got {other:?}"
+            "[bans] multiple-versions must be exactly \"warn\", got {other:?}"
         )),
     }
 }
@@ -222,11 +222,17 @@ fn ac06_multiple_versions_allow_fails() {
         ))
         .is_err()
     );
-    assert_eq!(
+    // AC-06: `deny` is the behaviour the spec replaced; only `warn` passes.
+    assert!(
         check_bans(&good_with(
             "multiple-versions = \"warn\"",
             "multiple-versions = \"deny\""
-        )),
-        Ok(())
+        ))
+        .is_err()
     );
+}
+
+#[test]
+fn ac06_multiple_versions_missing_fails() {
+    assert!(check_bans(&good_with("multiple-versions = \"warn\"\n", "")).is_err());
 }
