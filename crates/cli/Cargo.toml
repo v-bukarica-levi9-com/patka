@@ -1,0 +1,16 @@
+[package]
+name = "cli"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "alg"
+path = "src/main.rs"
+
+[dependencies]
+model = { path = "../model" }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+toml = { workspace = true }
