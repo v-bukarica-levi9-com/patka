@@ -1,9 +1,10 @@
 //! Layering test (AC-02) and source check (AC-03) of the workspace.
 //! Uses only `serde_json` and `std`.
 
+mod common;
+
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 const CORE: [&str; 10] = [
     "model", "validate", "render", "interp", "codegen", "contract", "testgen", "verify",
@@ -76,43 +77,15 @@ fn missing_rows(members: &[String]) -> Vec<String> {
         .collect()
 }
 
-fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
-
-/// Returns the member names and the workspace-internal edges of `cargo metadata`.
-fn workspace_edges() -> (Vec<String>, Vec<(String, String, String)>) {
-    let out = Command::new(env!("CARGO"))
-        .args([
-            "metadata",
-            "--format-version",
-            "1",
-            "--no-deps",
-            "--manifest-path",
-        ])
-        .arg(root().join("Cargo.toml"))
-        .output()
-        .expect("run cargo metadata");
-    assert!(out.status.success(), "cargo metadata failed");
-    let meta: serde_json::Value = serde_json::from_slice(&out.stdout).expect("metadata is JSON");
-    let ids: BTreeSet<&str> = meta["workspace_members"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|v| v.as_str())
-        .collect();
-    let pkgs: Vec<&serde_json::Value> = meta["packages"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|p| ids.contains(p["id"].as_str().unwrap()))
-        .collect();
-    let names: Vec<String> = pkgs
+/// The member names and the (from, to, kind) edges whose `to` is a member.
+/// Dependencies on crates outside the workspace are not edges; a missing `kind` is `normal`.
+fn internal_edges(packages: &[serde_json::Value]) -> (Vec<String>, Vec<(String, String, String)>) {
+    let names: Vec<String> = packages
         .iter()
         .map(|p| p["name"].as_str().unwrap().to_string())
         .collect();
     let mut edges = Vec::new();
-    for p in &pkgs {
+    for p in packages {
         for d in p["dependencies"].as_array().unwrap() {
             let dn = d["name"].as_str().unwrap();
             if names.iter().any(|n| n == dn) {
@@ -131,7 +104,7 @@ fn workspace_edges() -> (Vec<String>, Vec<(String, String, String)>) {
 /// AC-02: the real workspace follows the table.
 #[test]
 fn ac02_workspace_follows_layer_rules() {
-    let (members, edges) = workspace_edges();
+    let (members, edges) = internal_edges(&common::workspace_packages());
     let refs: Vec<(&str, &str, &str)> = edges
         .iter()
         .map(|(a, b, c)| (a.as_str(), b.as_str(), c.as_str()))
@@ -211,12 +184,18 @@ fn ac03_core_sources_have_no_fs_process_net() {
     let mut findings = Vec::new();
     for krate in ["model", "validate", "render"] {
         let mut files = Vec::new();
-        rust_files(&root().join("crates").join(krate).join("src"), &mut files);
+        rust_files(
+            &common::workspace_root()
+                .join("crates")
+                .join(krate)
+                .join("src"),
+            &mut files,
+        );
         assert!(!files.is_empty(), "no sources found for {krate}");
         files.sort();
         for f in files {
             let rel = f
-                .strip_prefix(root())
+                .strip_prefix(common::workspace_root())
                 .unwrap()
                 .to_string_lossy()
                 .replace('\\', "/");
@@ -296,10 +275,45 @@ mod unit {
         assert_eq!(n(&[("interp", "codegen", "build")]), 1);
     }
 
+    fn pkg(name: &str, deps: &[(&str, Option<&str>)]) -> serde_json::Value {
+        let deps: Vec<_> = deps
+            .iter()
+            .map(|(n, k)| serde_json::json!({ "name": n, "kind": k }))
+            .collect();
+        serde_json::json!({ "name": name, "dependencies": deps })
+    }
+
     #[test]
     fn ac02_external_crates_are_not_edges() {
-        // The real test drops non-member dependencies before calling `check`.
-        assert_eq!(n(&[]), 0);
+        let packages = [
+            pkg("verify", &[("serde", None), ("model", None)]),
+            pkg("model", &[]),
+        ];
+        let (members, edges) = internal_edges(&packages);
+        assert_eq!(members, ["verify", "model"]);
+        assert_eq!(
+            edges,
+            [(
+                "verify".to_string(),
+                "model".to_string(),
+                "normal".to_string()
+            )]
+        );
+        let refs: Vec<(&str, &str, &str)> = edges
+            .iter()
+            .map(|(a, b, c)| (a.as_str(), b.as_str(), c.as_str()))
+            .collect();
+        assert!(check(&refs).is_empty());
+    }
+
+    #[test]
+    fn ac02_dev_dependency_between_members_is_kept() {
+        let packages = [pkg("interp", &[("model", Some("dev"))]), pkg("model", &[])];
+        let (_, edges) = internal_edges(&packages);
+        assert_eq!(
+            edges,
+            [("interp".to_string(), "model".to_string(), "dev".to_string())]
+        );
     }
 
     #[test]

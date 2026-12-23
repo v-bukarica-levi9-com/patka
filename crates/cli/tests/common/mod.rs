@@ -13,6 +13,51 @@ pub fn workspace_root() -> PathBuf {
         .unwrap()
 }
 
+/// True for exactly `X.Y.Z` with decimal digits only.
+pub fn is_exact_version(s: &str) -> bool {
+    let parts: Vec<&str> = s.split('.').collect();
+    parts.len() == 3
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// The packages of the workspace members, from `cargo metadata --no-deps --locked`.
+pub fn workspace_packages() -> Vec<serde_json::Value> {
+    let out = std::process::Command::new(env!("CARGO"))
+        .args([
+            "metadata",
+            "--format-version",
+            "1",
+            "--no-deps",
+            "--locked",
+            "--manifest-path",
+        ])
+        .arg(workspace_root().join("Cargo.toml"))
+        .output()
+        .expect("run cargo metadata");
+    assert!(
+        out.status.success(),
+        "cargo metadata failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let meta: serde_json::Value =
+        serde_json::from_slice(&out.stdout).expect("cargo metadata output is JSON");
+    let ids: Vec<&str> = meta["workspace_members"]
+        .as_array()
+        .expect("workspace_members")
+        .iter()
+        .filter_map(|v| v.as_str())
+        .collect();
+    meta["packages"]
+        .as_array()
+        .expect("packages")
+        .iter()
+        .filter(|p| ids.contains(&p["id"].as_str().expect("package id")))
+        .cloned()
+        .collect()
+}
+
 fn compile(relative: &str) -> Validator {
     let path = workspace_root().join(relative);
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{relative}: {e}"));
