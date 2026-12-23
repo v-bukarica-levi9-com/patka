@@ -116,7 +116,75 @@ fn ac02_workspace_follows_layer_rules() {
     assert!(found.is_empty(), "layering violations: {found:#?}");
 }
 
-/// Removes comments, keeps newlines (so line numbers stay). Does not skip string literals (A-15).
+fn is_ident(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+/// The end (exclusive) of a string literal whose opening `"` is at `i`: `\` escapes the next char.
+fn string_end(c: &[char], i: usize) -> usize {
+    let mut j = i + 1;
+    while j < c.len() {
+        match c[j] {
+            '\\' => j += 2,
+            '"' => return j + 1,
+            _ => j += 1,
+        }
+    }
+    c.len()
+}
+
+/// The end of a raw string (`r"`, `r#"`, `br##"` ...) that starts at `i`, or `None` when it is not one.
+fn raw_string_end(c: &[char], i: usize) -> Option<usize> {
+    if i > 0 && is_ident(c[i - 1]) {
+        return None;
+    }
+    let mut j = i;
+    if c[j] == 'b' {
+        j += 1;
+    }
+    if c.get(j) != Some(&'r') {
+        return None;
+    }
+    j += 1;
+    let hashes = c[j..].iter().take_while(|&&x| x == '#').count();
+    j += hashes;
+    if c.get(j) != Some(&'"') {
+        return None;
+    }
+    j += 1;
+    while j < c.len() {
+        if c[j] == '"' && c[j + 1..].iter().take_while(|&&x| x == '#').count() >= hashes {
+            return Some(j + 1 + hashes);
+        }
+        j += 1;
+    }
+    Some(c.len())
+}
+
+/// The end of a char literal whose `'` is at `i`; `None` when it is a lifetime.
+fn char_end(c: &[char], i: usize) -> Option<usize> {
+    match (c.get(i + 1), c.get(i + 2)) {
+        (Some('\\'), _) => c[i + 3..]
+            .iter()
+            .position(|&x| x == '\'')
+            .map(|p| i + 3 + p + 1),
+        (Some(&x), Some('\'')) if x != '\'' => Some(i + 3),
+        _ => None,
+    }
+}
+
+/// The end of the literal that starts at `i`, or `None` when none does.
+fn literal_end(c: &[char], i: usize) -> Option<usize> {
+    match c[i] {
+        '"' => Some(string_end(c, i)),
+        '\'' => char_end(c, i),
+        'r' | 'b' => raw_string_end(c, i),
+        _ => None,
+    }
+}
+
+/// Removes comments, keeps newlines (so line numbers stay). Literals are kept and skipped: a `//` or
+/// `/*` inside one starts no comment (A-15: strings are still searched).
 fn strip_comments(src: &str) -> String {
     let c: Vec<char> = src.chars().collect();
     let mut out = String::new();
@@ -143,6 +211,9 @@ fn strip_comments(src: &str) -> String {
             while i < c.len() && c[i] != '\n' {
                 i += 1;
             }
+        } else if let Some(end) = literal_end(&c, i) {
+            out.extend(&c[i..end.min(c.len())]);
+            i = end;
         } else {
             out.push(c[i]);
             i += 1;
@@ -151,17 +222,96 @@ fn strip_comments(src: &str) -> String {
     out
 }
 
-/// One `<path>:<line>: std::fs` finding per forbidden text outside comments.
-fn find_forbidden(path: &str, src: &str) -> Vec<String> {
+/// The index of the `}` that closes the `{` at `open`, or the end of the text.
+fn matching_brace(c: &[char], open: usize) -> usize {
+    let mut depth = 0usize;
+    for (j, &x) in c.iter().enumerate().skip(open) {
+        match x {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return j;
+                }
+            }
+            _ => {}
+        }
+    }
+    c.len()
+}
+
+/// The first path segment of each item of the group body `c[lo..hi]` (split at top-level commas), with
+/// the index where it starts. An item that is itself a `{...}` group is searched in turn.
+fn group_segments(c: &[char], lo: usize, hi: usize, out: &mut Vec<(usize, String)>) {
+    let mut start = lo;
+    let mut j = lo;
+    while start <= hi {
+        let mut depth = 0usize;
+        while j < hi && !(c[j] == ',' && depth == 0) {
+            match c[j] {
+                '{' => depth += 1,
+                '}' => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            j += 1;
+        }
+        let mut k = start;
+        while k < j && c[k].is_whitespace() {
+            k += 1;
+        }
+        if k < j && c[k] == '{' {
+            group_segments(c, k + 1, matching_brace(c, k).min(j), out);
+        } else {
+            let name: String = c[k..j].iter().take_while(|&&x| is_ident(x)).collect();
+            if !name.is_empty() {
+                out.push((k, name));
+            }
+        }
+        start = j + 1;
+        j = start;
+    }
+}
+
+/// The segments (with their char index) that sit directly in a `std::{...}` group of the text.
+fn std_group_segments(text: &str) -> Vec<(usize, String)> {
+    let c: Vec<char> = text.chars().collect();
+    let key: Vec<char> = "std::{".chars().collect();
     let mut out = Vec::new();
-    for (n, line) in strip_comments(src).lines().enumerate() {
-        for word in ["std::fs", "std::process", "std::net"] {
+    let mut i = 0;
+    while i + key.len() <= c.len() {
+        if c[i..i + key.len()] == key[..] && (i == 0 || !is_ident(c[i - 1])) {
+            let open = i + key.len() - 1;
+            group_segments(&c, open + 1, matching_brace(&c, open), &mut out);
+        }
+        i += 1;
+    }
+    out
+}
+
+/// One `<path>:<line>: <what>` finding per forbidden text outside comments: `std::fs`, `std::process`,
+/// `std::net` (also as a segment of a `std::{...}` group) and `std::*`.
+fn find_forbidden(path: &str, src: &str) -> Vec<String> {
+    let text = strip_comments(src);
+    let mut found: Vec<(usize, String)> = Vec::new();
+    for (n, line) in text.lines().enumerate() {
+        for word in ["std::fs", "std::process", "std::net", "std::*"] {
             if line.contains(word) {
-                out.push(format!("{path}:{}: {word}", n + 1));
+                found.push((n + 1, word.to_string()));
             }
         }
     }
-    out
+    let chars: Vec<char> = text.chars().collect();
+    for (at, name) in std_group_segments(&text) {
+        if ["fs", "process", "net"].contains(&name.as_str()) {
+            let line = 1 + chars[..at].iter().filter(|&&x| x == '\n').count();
+            found.push((line, format!("std::{name}")));
+        }
+    }
+    found.sort_by_key(|(line, _)| *line);
+    found
+        .into_iter()
+        .map(|(line, what)| format!("{path}:{line}: {what}"))
+        .collect()
 }
 
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -362,5 +512,44 @@ mod unit {
         assert!(f("let x = 1; // not std::net").is_empty());
         assert!(f("/* std::process */ pub fn f() {}").is_empty());
         assert_eq!(f("let s = \"std::fs\";").len(), 1);
+    }
+
+    /// AC-03 Examples table, the rows about literals, groups and `std::*`.
+    #[test]
+    fn ac03_literals_do_not_hide_code() {
+        assert_eq!(f("\"http://x\" ; std::fs::metadata(p);").len(), 1);
+        assert_eq!(f("let u = \"http://x\"; std::fs::metadata(p);").len(), 1);
+        assert!(f("pub const U: &str = \"http://x\";").is_empty());
+        assert_eq!(f("let c = '\"'; std::fs::read(\"a\");").len(), 1);
+        assert_eq!(f("let s = r#\"//\"#; std::net::X;").len(), 1);
+        assert_eq!(f("let s = \"a\\\"//\"; std::fs::X;").len(), 1);
+        assert_eq!(f("let c = '\\''; let d = '\\\\'; std::fs::X;").len(), 1);
+        assert_eq!(f("let s = b\"/*\"; std::fs::X;").len(), 1);
+        assert!(f("fn f<'a>(x: &'a str) {} // std::fs").is_empty());
+        assert!(f("fn f(x: &'static str) {} /* std::net */").is_empty());
+        assert_eq!(strip_comments("r#\"a\"b\"# // c"), "r#\"a\"b\"# ");
+    }
+
+    #[test]
+    fn ac03_groups_and_glob() {
+        let p = "crates/model/src/lib.rs";
+        assert_eq!(
+            f("use std::{fs, process};"),
+            [format!("{p}:1: std::fs"), format!("{p}:1: std::process")]
+        );
+        assert_eq!(
+            f("use std::{collections::{HashMap}, net::TcpStream};"),
+            [format!("{p}:1: std::net")]
+        );
+        assert_eq!(f("use std::{fs::read};"), [format!("{p}:1: std::fs")]);
+        assert!(f("use std::{collections::HashMap, fmt};").is_empty());
+        assert!(f("use std::{collections::fs_like, fmt};").is_empty());
+        assert!(f("use std::{collections::{fs}};").is_empty());
+        assert_eq!(f("use std::*;"), [format!("{p}:1: std::*")]);
+        assert!(f("// use std::{fs};\nuse std::{fmt};").is_empty());
+        assert_eq!(
+            f("use std::{\n    fmt,\n    io::{self},\n    fs,\n    process::exit,\n};"),
+            [format!("{p}:4: std::fs"), format!("{p}:5: std::process")]
+        );
     }
 }
