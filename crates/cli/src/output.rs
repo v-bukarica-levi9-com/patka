@@ -14,6 +14,15 @@ pub fn write_envelope<T: Serialize>(envelope: &Envelope<T>) -> Result<(), CliErr
     write_to(&mut lock, envelope)
 }
 
+/// Write the text to stdout in one locked write. Only help uses it.
+pub fn write_text(text: &str) -> Result<(), CliError> {
+    let stdout = std::io::stdout();
+    let mut lock = stdout.lock();
+    lock.write_all(text.as_bytes())?;
+    lock.flush()?;
+    Ok(())
+}
+
 fn write_to<T: Serialize>(out: &mut impl Write, envelope: &Envelope<T>) -> Result<(), CliError> {
     let mut bytes = serde_json::to_vec(envelope)?;
     bytes.push(b'\n');
