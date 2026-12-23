@@ -90,6 +90,22 @@ fn ac04_toolchain_is_pinned_with_components() {
     assert!(root.join("Cargo.lock").is_file());
 }
 
+/// AC-04, THR-02: plain `cargo test` writes a missing Cargo.lock, so the file
+/// existing proves nothing; git must track it.
+#[test]
+fn ac04_lockfile_is_tracked_by_git() {
+    let out = Command::new("git")
+        .args(["ls-files", "--error-unmatch", "Cargo.lock"])
+        .current_dir(workspace_root())
+        .output()
+        .expect("git is needed to check that Cargo.lock is tracked, but it could not be run");
+    assert!(
+        out.status.success(),
+        "Cargo.lock is not tracked by git: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
 #[test]
 fn ac16_cli_builds_binary_alg_and_readme_names_it() {
     let root = workspace_root();
