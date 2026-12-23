@@ -45,6 +45,7 @@ fn command() -> Command {
         .disable_version_flag(true)
         .arg(
             Arg::new("version")
+                .overrides_with("version")
                 .short('V')
                 .long("version")
                 .help("Print the versions as JSON")
@@ -58,6 +59,7 @@ fn command() -> Command {
         )
         .arg(
             Arg::new("q")
+                .overrides_with("q")
                 .short('q')
                 .help("Log only errors on stderr")
                 .action(ArgAction::SetTrue)
@@ -65,6 +67,7 @@ fn command() -> Command {
         )
         .arg(
             Arg::new("help")
+                .overrides_with("help")
                 .short('h')
                 .long("help")
                 .help("Print this help text")
@@ -145,6 +148,32 @@ mod tests {
                 quiet: false
             })
         );
+    }
+
+    fn flags(argv: &[&str]) -> Parsed {
+        parse(argv.iter().copied()).unwrap()
+    }
+
+    #[test]
+    fn repeated_help_version_quiet_count_once() {
+        let version = flags(&["alg", "--version"]);
+        for argv in [
+            &["alg", "-V", "--version"][..],
+            &["alg", "--version", "--version"],
+            &["alg", "-q", "-q", "--version"][..],
+        ] {
+            let p = flags(argv);
+            assert!(p.version && !p.help, "{argv:?}");
+            assert_eq!(p.verbose, 0);
+            assert_eq!(p.quiet, argv.contains(&"-q"));
+        }
+        assert_eq!(flags(&["alg", "-V", "--version"]), version);
+        let help = flags(&["alg", "-h"]);
+        assert_eq!(flags(&["alg", "-h", "-h"]), help);
+        assert_eq!(flags(&["alg", "-h", "--help"]), help);
+        assert_eq!(flags(&["alg", "-v", "-v", "--version"]).verbose, 2);
+        assert!(parse(["alg", "-q", "-q", "-v"]).is_err());
+        assert!(parse(["alg", "-v", "-v", "-q", "-q"]).is_err());
     }
 
     #[test]

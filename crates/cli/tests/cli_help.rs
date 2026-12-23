@@ -12,10 +12,18 @@ const HELP: &[&[&str]] = &[
     &["-vv", "--help"],
     &["-q", "-h"],
     &["--version", "-h"],
+    &["-h", "-h"],
+    &["-h", "--help"],
 ];
 
 /// AC-15: calls with -h and a wrong argument stay usage errors.
-const BAD: &[&[&str]] = &[&["-h", "--bogus"], &["-h", "validate"], &["-h", "-v", "-q"]];
+const BAD: &[&[&str]] = &[
+    &["-h", "--bogus"],
+    &["-h", "validate"],
+    &["-h", "-v", "-q"],
+    &["--help", "validate"],
+    &["-v", "-q", "--help"],
+];
 
 #[test]
 fn ac15_help_prints_usage_text() {
