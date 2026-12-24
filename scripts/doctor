@@ -1,0 +1,20 @@
+#!/bin/sh
+# Report which prerequisites of the project are installed. Changes nothing.
+. "${0%/*}/lib.sh"
+lib_init doctor
+lib_parse_options 'usage: scripts/doctor [--devcontainer]' --devcontainer -- "$@"
+lib_toolchain_version
+lib_toolchain_components
+lib_cargo_deny_version
+lib_check_git
+lib_check_cc
+lib_check_rustup
+lib_check_toolchain "$lib_toolchain" "$lib_components"
+lib_check_cargo_deny "$lib_cargo_deny"
+lib_check_container_engine "${opt_devcontainer:-0}"
+if [ "$lib_missing_count" -eq 0 ]; then
+    echo "doctor: all prerequisites found"
+    exit 0
+fi
+echo "doctor: $(lib_missing_summary)"
+exit 1
