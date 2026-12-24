@@ -1,0 +1,10 @@
+{
+  "name": "alg-linux-arm64",
+  "build": {
+    "context": "..",
+    "dockerfile": "Dockerfile",
+    "options": ["--platform=linux/arm64"]
+  },
+  "runArgs": ["--platform=linux/arm64"],
+  "remoteUser": "vscode"
+}

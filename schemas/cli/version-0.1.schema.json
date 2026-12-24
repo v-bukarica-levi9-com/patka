@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://algorithm-language.invalid/schemas/cli/version-0.1.schema.json",
+  "title": "alg version result 0.1",
+  "type": "object",
+  "required": ["cliVersion", "graphSchemaVersion", "semanticsVersion", "abiVersion"],
+  "additionalProperties": false,
+  "properties": {
+    "cliVersion": { "type": "string" },
+    "graphSchemaVersion": { "type": "string" },
+    "semanticsVersion": { "type": "string" },
+    "abiVersion": { "type": "string" }
+  }
+}

@@ -294,10 +294,10 @@ one long-running process. It follows the same cleanup rules when a job is cancel
 **Local development.** Either open the repository in the Dev Container (Linux ARM64, the same as the factory workers),
 or install the native tools: rustup (the toolchain in `rust-toolchain.toml` installs itself), the pinned LLVM and
 clang, and the pinned Node.js LTS with pnpm. Then, in order:
-1. `cargo build`
+1. `cargo build --locked`
 2. `cargo fmt --check`
-3. `cargo clippy --all-targets -- -D warnings`
-4. `cargo test`
+3. `cargo clippy --all-targets --locked -- -D warnings`
+4. `cargo test --locked`
 5. `cargo deny check`
 6. `cd ide && pnpm install --frozen-lockfile`
 7. `pnpm lint` (includes the dependency-cruiser layer check)
