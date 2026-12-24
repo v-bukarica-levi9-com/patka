@@ -1,8 +1,6 @@
 //! Tests for the work item review (`docs/work-item-review.md`): parsers for the roadmap rows and
 //! the system spec, a builder of a valid document, and the section check (AC-01, AC-02, AC-04).
 //! Std only (A-05). The tests read files and never write them.
-// Later checks of the same file reuse these items; some are not called yet.
-#![allow(dead_code)]
 
 mod common;
 
