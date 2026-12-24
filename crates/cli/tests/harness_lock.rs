@@ -80,3 +80,62 @@ fn write_waits_for_spawn() {
         .mode();
     assert_eq!(mode & 0o777, 0o755);
 }
+
+/// Hits of `pattern` in `text`, as `file:line: pattern`. A thread-scope spawn is no child start.
+fn hits(file: &str, text: &str, pattern: &str) -> Vec<String> {
+    text.lines()
+        .enumerate()
+        .filter(|(_, l)| l.contains(pattern) && !l.contains(&["scope", pattern].concat()))
+        .map(|(i, _)| format!("{file}:{}: {pattern}", i + 1))
+        .collect()
+}
+
+/// AC-04: a test file that uses the harness starts no child and writes no file except through
+/// `common`; `common/mod.rs` has one spawn and no direct output or status call.
+#[test]
+fn child_starts_go_through_common() {
+    let patterns = [
+        [".", "spawn("].concat(),
+        [".", "output("].concat(),
+        [".", "status("].concat(),
+        ["fs::", "write("].concat(),
+        ["fs::", "copy("].concat(),
+        ["File::", "create("].concat(),
+        ["Open", "Options"].concat(),
+    ];
+    let dir = common::workspace_root().join("crates/cli/tests");
+    let mut found = Vec::new();
+    let mut files: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|x| x == "rs"))
+        .collect();
+    files.sort();
+    for path in files {
+        let text = std::fs::read_to_string(&path).unwrap();
+        if !text.contains("ScriptEnv") {
+            continue;
+        }
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        for p in &patterns {
+            found.extend(hits(&name, &text, p));
+        }
+    }
+    let shared = std::fs::read_to_string(dir.join("common/mod.rs")).unwrap();
+    let spawns = hits("common/mod.rs", &shared, &patterns[0]);
+    if spawns.len() != 1 {
+        found.push(format!(
+            "common/mod.rs: {} spawn calls, want 1",
+            spawns.len()
+        ));
+        found.extend(spawns);
+    }
+    for p in &patterns[1..3] {
+        found.extend(hits("common/mod.rs", &shared, p));
+    }
+    assert!(
+        found.is_empty(),
+        "child starts outside common:\n{}",
+        found.join("\n")
+    );
+}
