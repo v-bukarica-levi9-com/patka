@@ -1,0 +1,86 @@
+#!/bin/sh
+# Install what is missing (asks first), then build the workspace.
+. "${0%/*}/lib.sh"
+lib_init setup
+lib_parse_options 'usage: scripts/setup [--yes]' --yes -- "$@"
+lib_toolchain_version
+lib_toolchain_components
+lib_cargo_deny_version
+
+say() {
+    echo "setup: $*" >&2
+}
+
+# ask <what>: true when the person (or --yes) agrees; prints the refusal line otherwise.
+ask() {
+    echo "Install? [y/N]" >&2
+    if [ "${opt_yes:-0}" = 1 ]; then
+        return 0
+    fi
+    answer=
+    read -r answer || answer=
+    case "$answer" in
+        [yY] | [yY][eE][sS]) return 0 ;;
+    esac
+    say "$1 not installed"
+    exit 1
+}
+
+fail() {
+    say "failed: $1"
+    exit 1
+}
+
+# (a) what the script cannot install
+lib_check_git >&2
+lib_check_cc >&2
+lib_check_rustup >&2
+if [ "$have_rustup" != 1 ]; then
+    lib_check_curl >&2
+fi
+if [ "$have_git" != 1 ] || [ "$have_cc" != 1 ] || { [ "$have_rustup" != 1 ] && [ "$have_curl" != 1 ]; }; then
+    exit 1
+fi
+
+# (b) what it can install
+lib_check_toolchain "$lib_toolchain" "$lib_components" >&2
+lib_check_cargo_deny "$lib_cargo_deny" >&2
+if [ "$have_rustup" != 1 ] || [ "$have_toolchain" != 1 ] || [ "$have_cargo_deny" != 1 ]; then
+    if [ "${opt_yes:-0}" != 1 ] && ! lib_is_tty; then
+        say "nothing installed: run from a terminal or with --yes"
+        exit 1
+    fi
+fi
+
+# (c), (d) ask for each missing part, then install it
+installed_rustup=0
+if [ "$have_rustup" != 1 ]; then
+    say "will install rustup (latest installer) from https://sh.rustup.rs"
+    ask rustup
+    installer=$(curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs) || fail "rustup installer from https://sh.rustup.rs"
+    printf '%s\n' "$installer" | sh -s -- -y --no-modify-path --default-toolchain none --profile minimal || fail "rustup installer from https://sh.rustup.rs"
+    installed_rustup=1
+fi
+if [ "$have_toolchain" != 1 ]; then
+    say "will install toolchain $lib_toolchain ($lib_components) from https://static.rust-lang.org (rustup)"
+    ask "toolchain $lib_toolchain"
+    set -- toolchain install "$lib_toolchain" --profile minimal
+    for c in $lib_components; do
+        set -- "$@" --component "$c"
+    done
+    rustup "$@" || fail "toolchain $lib_toolchain"
+fi
+if [ "$have_cargo_deny" != 1 ]; then
+    say "will install cargo-deny $lib_cargo_deny from crates.io (cargo install --locked)"
+    ask "cargo-deny $lib_cargo_deny"
+    cargo install --locked "cargo-deny@$lib_cargo_deny" || fail "cargo-deny $lib_cargo_deny"
+fi
+
+# (e) build
+cd "$lib_root" || exit 1
+cargo build --locked --workspace
+status=$?
+if [ "$installed_rustup" = 1 ]; then
+    echo "Add ${CARGO_HOME:-$HOME/.cargo}/bin to your PATH to use cargo outside these scripts" >&2
+fi
+exit "$status"
