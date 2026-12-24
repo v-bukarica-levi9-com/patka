@@ -457,6 +457,10 @@ Without a provider and without a recorded reply, `propose` reports `LLM_NOT_CONF
   this project are explained in this README.
 - `docs/diagnostics.md`: the diagnostic codes. `docs/` will also get semantics, the export ABI, assumptions and Windows
   install notes.
+- `docs/work-item-review.md`: a review of the planned work items 002 to 030. For each one it gives the number of
+  acceptance criteria, the "Must not" lines it needs, its dependencies, what its build needs that the environment lacks
+  today (for example Node.js, LLVM or a macOS machine), a verdict and a proposed order. A test
+  (`crates/cli/tests/work_item_review.rs`) fails when a planned item has no section.
 - `schemas/`: the JSON Schemas. Today: `cli-output-0.1.schema.json` (the output envelope) and
   `cli/version-0.1.schema.json` (the result of `--version`). The schemas of the other file formats and command outputs
   are planned.
