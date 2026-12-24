@@ -65,6 +65,7 @@ project in `ide/`.
 | `rust-toolchain.toml` | The one pinned stable Rust version |
 | `deny.toml` | cargo-deny rules for licences and advisories |
 | `.devcontainer/` | The Linux ARM64 Dev Container: pinned Rust, LLVM, clang, Node.js and pnpm, plus WebKitGTK for the app's tests |
+| `.dockerignore` | Allow-list for the Dev Container build context (the repository root): `*`, then `!rust-toolchain.toml`, the only file the Dockerfile copies. A test keeps it in step with the Dockerfile's `COPY` and `ADD` lines |
 | `crates/model/` | Types of the graph, contract, test set, proposal, manifest, layout and CLI output; status and diagnostic code enums; element-ID paths; config types with their defaults; the input check (size, version, schema, counts); SHA-256 hashing; log event names. No file, process or network access, so it builds for wasm32 |
 | `crates/validate/` | Validation rules of the graph (schema-level rules, types, identifiers, value availability, branch and call arguments, cyclic calls) and their diagnostics. Builds for wasm32 |
 | `crates/render/` | Layout JSON and the SVG drawings (one per function and one call graph), driven by the layout. Builds for wasm32 |
