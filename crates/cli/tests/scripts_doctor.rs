@@ -72,6 +72,24 @@ fn ac13_unsupported_system_table() {
             m: "x86_64",
             exit: 4,
         },
+        SystemRow {
+            script: "setup",
+            s: "Darwin",
+            m: "x86_64",
+            exit: 4,
+        },
+        SystemRow {
+            script: "run",
+            s: "MINGW64_NT-10.0",
+            m: "x86_64",
+            exit: 4,
+        },
+        SystemRow {
+            script: "check",
+            s: "FreeBSD",
+            m: "arm64",
+            exit: 4,
+        },
     ];
     for shell in SHELLS {
         for r in &rows {
@@ -120,6 +138,8 @@ struct UsageRow {
 #[test]
 fn ac14_usage_table() {
     const U: &str = "usage: scripts/doctor [--devcontainer]";
+    const US: &str = "usage: scripts/setup [--yes]";
+    const UC: &str = "usage: scripts/check";
     let rows = [
         UsageRow {
             script: "doctor",
@@ -141,6 +161,38 @@ fn ac14_usage_table() {
             script: "doctor",
             args: &["--help"],
             usage: U,
+            stdout: true,
+            unknown: None,
+            exit: 0,
+        },
+        UsageRow {
+            script: "setup",
+            args: &["--help"],
+            usage: US,
+            stdout: true,
+            unknown: None,
+            exit: 0,
+        },
+        UsageRow {
+            script: "check",
+            args: &["-x"],
+            usage: UC,
+            stdout: false,
+            unknown: Some("-x"),
+            exit: 2,
+        },
+        UsageRow {
+            script: "setup",
+            args: &["-h"],
+            usage: US,
+            stdout: true,
+            unknown: None,
+            exit: 0,
+        },
+        UsageRow {
+            script: "check",
+            args: &["-h"],
+            usage: UC,
             stdout: true,
             unknown: None,
             exit: 0,
@@ -178,6 +230,7 @@ enum Break {
 
 struct BadVersionRow {
     script: &'static str,
+    args: &'static [&'static str],
     brk: Break,
     stderr: &'static str,
 }
@@ -188,23 +241,39 @@ fn ac12_bad_version_table() {
     let rows = [
         BadVersionRow {
             script: "doctor",
+            args: &[],
             brk: Break::Channel("stable"),
             stderr: "doctor: cannot read the toolchain version from rust-toolchain.toml\n",
         },
         BadVersionRow {
             script: "doctor",
+            args: &[],
             brk: Break::Channel("1.100.1; rm -rf ~"),
             stderr: "doctor: cannot read the toolchain version from rust-toolchain.toml\n",
         },
         BadVersionRow {
             script: "doctor",
+            args: &[],
             brk: Break::RemoveToolchainFile,
             stderr: "doctor: cannot read the toolchain version from rust-toolchain.toml\n",
         },
         BadVersionRow {
             script: "doctor",
+            args: &[],
             brk: Break::RemoveDenyLine,
             stderr: "doctor: cannot read the cargo-deny version from .devcontainer/Dockerfile\n",
+        },
+        BadVersionRow {
+            script: "setup",
+            args: &["--yes"],
+            brk: Break::Channel("1.100.1; rm -rf ~"),
+            stderr: "setup: cannot read the toolchain version from rust-toolchain.toml\n",
+        },
+        BadVersionRow {
+            script: "check",
+            args: &[],
+            brk: Break::RemoveDenyLine,
+            stderr: "check: cannot read the cargo-deny version from .devcontainer/Dockerfile\n",
         },
     ];
     for shell in SHELLS {
@@ -213,6 +282,7 @@ fn ac12_bad_version_table() {
             te.fake_uname("Linux", "aarch64");
             te.fake_tool("rustup", &[], ("", 0));
             te.fake_tool("cargo", &[], ("", 0));
+            te.fake_tool("curl", &[], ("", 0));
             match &r.brk {
                 Break::Channel(c) => te.write_repo_file(
                     "rust-toolchain.toml",
@@ -223,14 +293,14 @@ fn ac12_bad_version_table() {
                     te.write_repo_file(".devcontainer/Dockerfile", "FROM scratch\n")
                 }
             }
-            let out = te.run_script(shell, r.script, &[], None, &[]);
+            let out = te.run_script(shell, r.script, r.args, None, &[]);
             let what = format!("{shell:?} {}", r.script);
             assert_eq!(out.status.code(), Some(1), "{what}");
             assert_eq!(text(&out.stderr), r.stderr, "{what}");
             assert!(
                 te.calls()
                     .iter()
-                    .all(|c| !c.starts_with("rustup") && !c.starts_with("cargo")),
+                    .all(|c| !["rustup", "curl", "cargo"].iter().any(|t| c.starts_with(t))),
                 "{what}: {:?}",
                 te.calls()
             );
@@ -521,5 +591,253 @@ fn nfr02_doctor_writes_nothing() {
         }
         assert_eq!(tree_snapshot(&te.repo()), repo_before, "{shell:?}");
         assert_eq!(tree_snapshot(&te.home()), home_before, "{shell:?}");
+    }
+}
+
+// ---- Source scans of scripts/ (T7) ----
+
+/// Every file under scripts/ as (name, lines).
+fn script_files() -> Vec<(String, Vec<String>)> {
+    let dir = common::workspace_root().join("scripts");
+    let mut files: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.is_file())
+        .map(|p| {
+            let name = p.file_name().unwrap().to_string_lossy().to_string();
+            let body = std::fs::read_to_string(&p).unwrap();
+            (name, body.lines().map(str::to_string).collect())
+        })
+        .collect();
+    files.sort();
+    assert!(files.len() >= 5, "scripts/ has too few files");
+    files
+}
+
+/// The lines that are not comments, with their file name and number.
+fn code_lines(files: &[(String, Vec<String>)]) -> Vec<(String, usize, String)> {
+    let mut out = Vec::new();
+    for (name, lines) in files {
+        for (i, l) in lines.iter().enumerate() {
+            if !l.trim_start().starts_with('#') {
+                out.push((name.clone(), i + 1, l.clone()));
+            }
+        }
+    }
+    out
+}
+
+/// The words of a line, split on anything that is not a letter, digit, `_`, `-` or `.`.
+fn words(line: &str) -> Vec<&str> {
+    line.split(|c: char| !(c.is_ascii_alphanumeric() || "_-.".contains(c)))
+        .filter(|w| !w.is_empty())
+        .collect()
+}
+
+/// True when the line has digits.digits.digits.
+fn has_dotted_number(line: &str) -> bool {
+    let b = line.as_bytes();
+    (0..b.len()).any(|i| {
+        let mut j = i;
+        for part in 0..3 {
+            let start = j;
+            while j < b.len() && b[j].is_ascii_digit() {
+                j += 1;
+            }
+            if j == start {
+                return false;
+            }
+            if part < 2 {
+                if j < b.len() && b[j] == b'.' {
+                    j += 1;
+                } else {
+                    return false;
+                }
+            }
+        }
+        true
+    })
+}
+
+/// AC-11: no version number is written in a script.
+#[test]
+fn ac11_no_version_number_in_scripts() {
+    assert!(has_dotted_number("x 1.22.3 y") && !has_dotted_number("1.2 and 3"));
+    for (name, lines) in script_files() {
+        for (i, l) in lines.iter().enumerate() {
+            assert!(!has_dotted_number(l), "scripts/{name}:{}: {l}", i + 1);
+        }
+    }
+}
+
+/// The command words of a line: the first word, and each word after `;`, `&&`, `||`, `then`, `do`, `else`.
+fn command_words(line: &str) -> Vec<String> {
+    let spaced = line
+        .replace(';', " ; ")
+        .replace("&&", " && ")
+        .replace("||", " || ");
+    let mut out = Vec::new();
+    let mut at_start = true;
+    for w in spaced.split_whitespace() {
+        if at_start {
+            out.push(w.to_string());
+        }
+        at_start = matches!(w, ";" | "&&" | "||" | "then" | "do" | "else");
+    }
+    out
+}
+
+/// True when `$'` appears outside a single-quoted string (an ANSI-C quote).
+fn has_ansi_c_quote(line: &str) -> bool {
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut prev = ' ';
+    for c in line.chars() {
+        if c == '\'' && !in_double {
+            if !in_single && prev == '$' {
+                return true;
+            }
+            in_single = !in_single;
+        } else if c == '"' && !in_single {
+            in_double = !in_double;
+        }
+        prev = c;
+    }
+    false
+}
+
+/// NFR-01: the scripts use POSIX sh only.
+#[test]
+fn nfr01_no_bash_only_syntax() {
+    assert_eq!(
+        command_words("a; local x && source y"),
+        ["a", "local", "source"]
+    );
+    let files = script_files();
+    for name in ["doctor", "setup", "run", "check"] {
+        let (_, lines) = files.iter().find(|(n, _)| n == name).unwrap();
+        assert_eq!(lines[0], "#!/bin/sh", "scripts/{name}");
+    }
+    for (name, n, l) in code_lines(&files) {
+        for bad in ["[[", "=("] {
+            assert!(!l.contains(bad), "scripts/{name}:{n}: `{bad}`: {l}");
+        }
+        assert!(!has_ansi_c_quote(&l), "scripts/{name}:{n}: `$'`: {l}");
+        for w in command_words(&l) {
+            assert!(
+                !["local", "source", "function"].contains(&w.as_str()),
+                "scripts/{name}:{n}: `{w}`: {l}"
+            );
+        }
+    }
+}
+
+/// NFR-03: the scripts are executable in git; lib.sh is not.
+#[test]
+fn nfr03_git_modes() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = common::workspace_root();
+    let out = std::process::Command::new("git")
+        .args(["ls-files", "-s", "scripts/"])
+        .current_dir(&root)
+        .output()
+        .unwrap();
+    let listing = text(&out.stdout);
+    for (name, want) in [
+        ("doctor", "100755"),
+        ("setup", "100755"),
+        ("run", "100755"),
+        ("check", "100755"),
+        ("lib.sh", "100644"),
+    ] {
+        let path = format!("scripts/{name}");
+        let staged = listing.lines().find_map(|l| {
+            let (meta, p) = l.split_once('\t')?;
+            (p == path).then(|| meta.split(' ').next().unwrap().to_string())
+        });
+        let mode = staged.unwrap_or_else(|| {
+            // not in the index yet: use the mode bits
+            let m = std::fs::metadata(root.join(&path))
+                .unwrap()
+                .permissions()
+                .mode();
+            if m & 0o111 != 0 { "100755" } else { "100644" }.to_string()
+        });
+        assert_eq!(mode, want, "{path}");
+    }
+}
+
+/// THR-01: the only download is the rustup installer over https.
+#[test]
+fn thr01_download_sources_scan() {
+    let mut curls = 0;
+    for (name, lines) in script_files() {
+        for (i, l) in lines.iter().enumerate() {
+            let at = format!("scripts/{name}:{}: {l}", i + 1);
+            assert!(!l.contains("http://") && !l.contains("wget"), "{at}");
+            let call = l.contains("$(curl ") || command_words(l).iter().any(|w| w == "curl");
+            if call {
+                curls += 1;
+                assert!(l.contains("--proto '=https'"), "{at}");
+                assert!(l.contains("https://sh.rustup.rs"), "{at}");
+                assert_eq!(
+                    l.matches("https://").count(),
+                    l.matches("https://sh.rustup.rs").count(),
+                    "{at}"
+                );
+            }
+        }
+    }
+    assert!(curls >= 1, "no curl call found in scripts/setup");
+}
+
+/// THR-02: no privilege, no write to system folders, no shell profile; rustup does not edit PATH.
+#[test]
+fn thr02_no_privilege_or_profile_scan() {
+    let files = script_files();
+    for (name, n, l) in code_lines(&files) {
+        let at = format!("scripts/{name}:{n}: {l}");
+        for w in words(&l) {
+            assert!(!["sudo", "su", "doas", "pkexec"].contains(&w), "{at}");
+        }
+        for dir in ["/etc", "/usr", "/opt"] {
+            for (pos, _) in l.match_indices(dir) {
+                let before = l[..pos].trim_end();
+                let writes = before.ends_with('>')
+                    || ["cp", "mv", "tee", "mkdir"]
+                        .iter()
+                        .any(|c| words(before).iter().any(|w| w == c));
+                assert!(!writes, "{at}");
+            }
+        }
+    }
+    for (name, lines) in &files {
+        for (i, l) in lines.iter().enumerate() {
+            for p in [
+                ".profile",
+                ".bashrc",
+                ".bash_profile",
+                ".bash_login",
+                ".zshrc",
+                ".zprofile",
+                ".zshenv",
+                ".cshrc",
+                "config.fish",
+            ] {
+                assert!(!l.contains(p), "scripts/{name}:{}: {p}", i + 1);
+            }
+        }
+    }
+    let setup = &files.iter().find(|(n, _)| n == "setup").unwrap().1;
+    assert!(setup.iter().any(|l| l.contains("--no-modify-path")));
+}
+
+/// THR-03: no `eval` as a word in any script.
+#[test]
+fn thr03_no_eval_scan() {
+    for (name, lines) in script_files() {
+        for (i, l) in lines.iter().enumerate() {
+            assert!(!words(l).contains(&"eval"), "scripts/{name}:{}: {l}", i + 1);
+        }
     }
 }
