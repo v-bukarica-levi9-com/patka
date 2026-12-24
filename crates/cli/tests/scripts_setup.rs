@@ -1,34 +1,11 @@
 //! Tests of `scripts/setup` against fake tools: AC-05, AC-06, AC-07, AC-08, THR-01, THR-02, NFR-01.
 
 mod common;
-use common::{ScriptEnv, Shell, tree_snapshot};
+use common::{SHELLS, ScriptEnv, pinned_versions, text, tree_snapshot};
 
-const SHELLS: [Shell; 2] = [Shell::Dash, Shell::BashPosix];
 const ASK: &str = "Install? [y/N]";
 const BUILD: &str = "cargo build --locked --workspace";
 const SHOW_RUSTUP: &str = "setup: will install rustup (latest installer) from https://sh.rustup.rs";
-
-fn text(b: &[u8]) -> String {
-    String::from_utf8_lossy(b).to_string()
-}
-
-fn pinned() -> (String, String) {
-    let root = common::workspace_root();
-    let toolchain = std::fs::read_to_string(root.join("rust-toolchain.toml")).unwrap();
-    let chan = toolchain
-        .lines()
-        .find_map(|l| l.strip_prefix("channel = \""))
-        .unwrap()
-        .trim_end_matches('"')
-        .to_string();
-    let docker = std::fs::read_to_string(root.join(".devcontainer/Dockerfile")).unwrap();
-    let deny = docker
-        .lines()
-        .find_map(|l| l.strip_prefix("ARG CARGO_DENY_VERSION="))
-        .unwrap()
-        .to_string();
-    (chan, deny)
-}
 
 /// What is on the fake machine at the start.
 #[derive(Clone, Copy)]
@@ -57,27 +34,21 @@ impl Start {
     }
 }
 
-fn rustup_answers(chan: &str) -> (String, String) {
-    (
-        format!("{chan}-aarch64-unknown-linux-gnu (default)\n"),
-        "cargo-aarch64-unknown-linux-gnu\nrustfmt-aarch64-unknown-linux-gnu\nclippy-aarch64-unknown-linux-gnu\n"
-            .to_string(),
-    )
-}
-
 fn make_rustup(te: &ScriptEnv, chan: &str) {
-    let (list, comps) = rustup_answers(chan);
-    te.fake_tool(
-        "rustup",
-        &[("toolchain list", &list, 0), ("component list", &comps, 0)],
-        ("", 0),
+    te.fake_rustup(
+        &format!("{chan}-aarch64-unknown-linux-gnu (default)\n"),
+        &[
+            "cargo-aarch64-unknown-linux-gnu",
+            "rustfmt-aarch64-unknown-linux-gnu",
+            "clippy-aarch64-unknown-linux-gnu",
+        ],
     );
 }
 
 /// Build the fake machine. When rustup is missing, the fake installer (run by `curl`'s
 /// output) creates `rustup` and `cargo` fakes in `CARGO_HOME/bin`.
 fn machine(te: &ScriptEnv, s: Start, installer_code: i32) {
-    let (chan, deny) = pinned();
+    let (chan, deny) = pinned_versions();
     te.link_posix_utils();
     te.fake_uname("Linux", "aarch64");
     te.fake_tool("cc", &[], ("", 0));
@@ -95,20 +66,9 @@ fn machine(te: &ScriptEnv, s: Start, installer_code: i32) {
         // the fakes the installer will put in CARGO_HOME/bin
         make_rustup(te, &chan);
         te.fake_tool("cargo", &[], ("", 0));
-        let stash = te.root.join("stash");
-        std::fs::create_dir_all(&stash).unwrap();
-        for n in ["rustup", "cargo"] {
-            std::fs::rename(te.bin().join(n), stash.join(n)).unwrap();
-        }
-        let log = te.log_path();
-        let installer = format!(
-            "#!/bin/sh\necho \"rustup-init $*\" >> '{}'\nmkdir -p \"$CARGO_HOME/bin\"\ncp '{}'/rustup '{}'/cargo \"$CARGO_HOME/bin/\"\nexit {installer_code}\n",
-            log.display(),
-            stash.display(),
-            stash.display()
-        );
-        if s.curl {
-            te.fake_tool("curl", &[], (&installer, 0));
+        te.fake_curl_installer_with(installer_code, &["rustup", "cargo"]);
+        if !s.curl {
+            te.remove_tool("curl");
         }
         return;
     }
@@ -151,7 +111,7 @@ fn effective(calls: &[String]) -> Vec<String> {
 /// AC-05, AC-06, AC-07, THR-01, THR-02, NFR-01: setup asks, installs, refuses.
 #[test]
 fn ac05_ac06_ac07_setup_table() {
-    let (chan, deny) = pinned();
+    let (chan, deny) = pinned_versions();
     let toolchain_line = format!(
         "rustup toolchain install {chan} --profile minimal --component rustfmt --component clippy"
     );

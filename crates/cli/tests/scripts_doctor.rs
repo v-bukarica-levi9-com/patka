@@ -1,7 +1,7 @@
 //! Tests of the setup scripts run against fake tools. This file holds the harness smoke test.
 
 mod common;
-use common::{ScriptEnv, Shell, tree_snapshot};
+use common::{SHELLS, ScriptEnv, Shell, pinned_versions, text, tree_snapshot};
 
 /// Harness: a fake tool answers and logs; both shells run a file from the temp repo.
 #[test]
@@ -22,12 +22,6 @@ fn harness_fake_tool_logs_calls_and_answers() {
         assert!(!before.contains_key("new.txt"));
         assert_eq!(after["new.txt"].0, 5);
     }
-}
-
-const SHELLS: [Shell; 2] = [Shell::Dash, Shell::BashPosix];
-
-fn text(b: &[u8]) -> String {
-    String::from_utf8_lossy(b).to_string()
 }
 
 fn env_with_utils() -> ScriptEnv {
@@ -321,14 +315,14 @@ fn ac12_bad_version_table() {
                     te.write_repo_file(".devcontainer/Dockerfile", "FROM scratch\n")
                 }
                 Break::DuplicateChannel => {
-                    let (chan, _) = pinned();
+                    let (chan, _) = pinned_versions();
                     te.write_repo_file(
                         "rust-toolchain.toml",
                         &format!("[toolchain]\nchannel = \"{chan}\"\nchannel = \"x; rm\"\ncomponents = [\"rustfmt\"]\n"),
                     )
                 }
                 Break::DuplicateDenyLine => {
-                    let (_, deny) = pinned();
+                    let (_, deny) = pinned_versions();
                     te.write_repo_file(
                         ".devcontainer/Dockerfile",
                         &format!("FROM scratch\nARG CARGO_DENY_VERSION={deny}\nARG CARGO_DENY_VERSION=x; rm\n"),
@@ -348,25 +342,6 @@ fn ac12_bad_version_table() {
             );
         }
     }
-}
-
-/// The pinned values, read from the repository files (AC-11), never typed here.
-fn pinned() -> (String, String) {
-    let root = common::workspace_root();
-    let tc = std::fs::read_to_string(root.join("rust-toolchain.toml")).unwrap();
-    let chan = tc
-        .lines()
-        .find_map(|l| l.strip_prefix("channel = \""))
-        .and_then(|l| l.strip_suffix('"'))
-        .unwrap()
-        .to_string();
-    let df = std::fs::read_to_string(root.join(".devcontainer/Dockerfile")).unwrap();
-    let deny = df
-        .lines()
-        .find_map(|l| l.strip_prefix("ARG CARGO_DENY_VERSION="))
-        .unwrap()
-        .to_string();
-    (chan, deny)
 }
 
 /// What is on the fake machine.
@@ -395,7 +370,7 @@ impl Machine {
 }
 
 fn build(te: &ScriptEnv, m: &Machine, os: (&str, &str)) {
-    let (chan, deny) = pinned();
+    let (chan, deny) = pinned_versions();
     te.fake_uname(os.0, os.1);
     if m.git {
         te.fake_tool("git", &[], ("", 0));
@@ -409,16 +384,14 @@ fn build(te: &ScriptEnv, m: &Machine, os: (&str, &str)) {
         } else {
             "stable-aarch64-unknown-linux-gnu\n".to_string()
         };
-        let mut comps =
-            String::from("cargo-aarch64-unknown-linux-gnu\nrustfmt-aarch64-unknown-linux-gnu\n");
+        let mut comps = vec![
+            "cargo-aarch64-unknown-linux-gnu",
+            "rustfmt-aarch64-unknown-linux-gnu",
+        ];
         if m.clippy {
-            comps += "clippy-aarch64-unknown-linux-gnu\n";
+            comps.push("clippy-aarch64-unknown-linux-gnu");
         }
-        te.fake_tool(
-            "rustup",
-            &[("toolchain list", &list, 0), ("component list", &comps, 0)],
-            ("", 0),
-        );
+        te.fake_rustup(&list, &comps);
     }
     if let Some(v) = m.deny {
         let v = if v.is_empty() { deny.as_str() } else { v };
@@ -448,7 +421,7 @@ struct DoctorRow(Machine, (&'static str, &'static str), Vec<String>, i32);
 /// AC-02, AC-03: the doctor table, 9 rows, under both shells.
 #[test]
 fn ac02_ac03_doctor_table() {
-    let (v, d) = pinned();
+    let (v, d) = pinned_versions();
     let git_linux = "missing: git: install the package git with your system's package manager (needs administrator rights)";
     let cc_linux = "missing: cc: install build-essential (Debian, Ubuntu) or gcc with your system's package manager (needs administrator rights)";
     let last = |n: usize, names: &str| format!("doctor: {n} missing: {names}");
@@ -584,7 +557,7 @@ fn ac04_container_engine_table() {
 /// AC-11: the versions doctor wants come from the repository files.
 #[test]
 fn ac11_versions_from_repo_table() {
-    let (v, d) = pinned();
+    let (v, d) = pinned_versions();
     for shell in SHELLS {
         // Row 1: the repository files.
         let (got, code) = doctor(shell, &Machine::all(), LINUX, &[]);

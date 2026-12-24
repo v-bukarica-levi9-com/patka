@@ -384,14 +384,6 @@ fn ac07_toolchain_ref_examples_pass() {
     }
 }
 
-fn toolchain_pin() -> String {
-    let v: toml::Table = read("rust-toolchain.toml").parse().expect("toml");
-    v["toolchain"]["channel"]
-        .as_str()
-        .expect("[toolchain] channel")
-        .to_string()
-}
-
 /// Split a `COPY`/`ADD` line into (keyword, `--` flags, operands). None for any other line.
 fn copy_parts(line: &str) -> Option<(&str, Vec<&str>, Vec<&str>)> {
     let keyword = ["COPY", "ADD"]
@@ -475,7 +467,7 @@ fn ac07_deny_install_pin_examples() {
 
 #[test]
 fn ac07_thr03_dockerfile_uses_only_the_pinned_rust_toolchain() {
-    let pin = toolchain_pin();
+    let pin = common::pinned_versions().0;
     assert!(is_exact_version(&pin), "{pin}");
     let lines = dockerfile();
     let bad = bad_toolchain_refs(&lines, &pin);

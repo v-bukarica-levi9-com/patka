@@ -152,6 +152,35 @@ pub fn readme_sh_blocks(text: &str) -> Vec<Numbered> {
 
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
 
+/// Both shells every script test runs under.
+pub const SHELLS: [Shell; 2] = [Shell::Dash, Shell::BashPosix];
+
+/// Process output as text.
+pub fn text(b: &[u8]) -> String {
+    String::from_utf8_lossy(b).to_string()
+}
+
+/// The pinned values, read from the repository files, never typed in a test: the toolchain
+/// channel of `rust-toolchain.toml` and `ARG CARGO_DENY_VERSION=` of the Dockerfile.
+pub fn pinned_versions() -> (String, String) {
+    let root = workspace_root();
+    let toolchain: toml::Table = std::fs::read_to_string(root.join("rust-toolchain.toml"))
+        .unwrap()
+        .parse()
+        .expect("rust-toolchain.toml is TOML");
+    let chan = toolchain["toolchain"]["channel"]
+        .as_str()
+        .expect("[toolchain] channel")
+        .to_string();
+    let docker = std::fs::read_to_string(root.join(".devcontainer/Dockerfile")).unwrap();
+    let deny = docker
+        .lines()
+        .find_map(|l| l.strip_prefix("ARG CARGO_DENY_VERSION="))
+        .expect("ARG CARGO_DENY_VERSION=")
+        .to_string();
+    (chan, deny)
+}
+
 /// The shell a script runs under.
 #[derive(Clone, Copy, Debug)]
 pub enum Shell {
@@ -173,7 +202,8 @@ fn sh_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
-fn find_on_path(name: &str) -> Option<PathBuf> {
+/// The first file called `name` in a folder of the real PATH.
+pub fn find_on_path(name: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path)
         .map(|d| d.join(name))
@@ -284,12 +314,47 @@ impl ScriptEnv {
         );
     }
 
+    /// Write the fake `rustup`: `toolchain list` prints `channel_list`, `component list`
+    /// prints one line per component.
+    pub fn fake_rustup(&self, channel_list: &str, components: &[&str]) {
+        let comps: String = components.iter().map(|c| format!("{c}\n")).collect();
+        self.fake_tool(
+            "rustup",
+            &[
+                ("toolchain list", channel_list, 0),
+                ("component list", &comps, 0),
+            ],
+            ("", 0),
+        );
+    }
+
     /// `curl` prints a small installer that logs `rustup-init <args>` and exits with the code.
     pub fn fake_curl_installer(&self, exit_code: i32) {
-        let installer = format!(
-            "#!/bin/sh\necho \"rustup-init $*\" >> {}\nexit {exit_code}\n",
+        self.fake_curl_installer_with(exit_code, &[]);
+    }
+
+    /// Like `fake_curl_installer`; the installer also copies the fake `tools` into
+    /// `$CARGO_HOME/bin`. Each tool is moved out of `bin/` into `stash/` now, so that it is
+    /// not on PATH until the installer runs.
+    pub fn fake_curl_installer_with(&self, exit_code: i32, tools: &[&str]) {
+        let stash = self.root.join("stash");
+        std::fs::create_dir_all(&stash).unwrap();
+        let mut copies = String::new();
+        for t in tools {
+            std::fs::rename(self.bin().join(t), stash.join(t)).unwrap();
+            copies += &format!(
+                "cp {} \"$CARGO_HOME/bin/\"\n",
+                sh_quote(&stash.join(t).to_string_lossy())
+            );
+        }
+        let mut installer = format!(
+            "#!/bin/sh\necho \"rustup-init $*\" >> {}\n",
             sh_quote(&self.log_path().to_string_lossy())
         );
+        if !copies.is_empty() {
+            installer += &format!("mkdir -p \"$CARGO_HOME/bin\"\n{copies}");
+        }
+        installer += &format!("exit {exit_code}\n");
         self.fake_tool("curl", &[], (&installer, 0));
     }
 
