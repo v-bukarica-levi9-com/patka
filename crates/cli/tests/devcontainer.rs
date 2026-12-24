@@ -1,4 +1,4 @@
-//! Dev Container definition checks (AC-07, THR-03). Reads files only.
+//! Dev Container definition checks (AC-07, THR-03, WS-09). Reads files only.
 
 use std::collections::HashMap;
 use std::fs;
@@ -392,13 +392,23 @@ fn toolchain_pin() -> String {
         .to_string()
 }
 
+/// Split a `COPY`/`ADD` line into (keyword, `--` flags, operands). None for any other line.
+fn copy_parts(line: &str) -> Option<(&str, Vec<&str>, Vec<&str>)> {
+    let keyword = ["COPY", "ADD"]
+        .into_iter()
+        .find(|k| line.strip_prefix(k).is_some_and(|r| r.starts_with(' ')))?;
+    let (flags, operands) = line[keyword.len()..]
+        .split_whitespace()
+        .partition(|x| x.starts_with("--"));
+    Some((keyword, flags, operands))
+}
+
 /// The folder a `COPY ... rust-toolchain.toml <dir>/rust-toolchain.toml` puts the file in.
 fn copied_toolchain_dir(lines: &[String]) -> Option<String> {
     lines.iter().find_map(|l| {
-        let t: Vec<&str> = l.strip_prefix("COPY ")?.split_whitespace().collect();
-        let t: Vec<&str> = t.into_iter().filter(|x| !x.starts_with("--")).collect();
+        let (keyword, _, t) = copy_parts(l)?;
         let (src, dst) = (t.first()?, t.last()?);
-        (*src == "rust-toolchain.toml")
+        (keyword == "COPY" && *src == "rust-toolchain.toml")
             .then(|| {
                 dst.trim_end_matches("rust-toolchain.toml")
                     .trim_end_matches('/')
@@ -480,4 +490,169 @@ fn ac07_thr03_dockerfile_uses_only_the_pinned_rust_toolchain() {
             .expect("devcontainer.json is plain JSON");
         assert_eq!(v["build"]["context"], "..");
     }
+}
+
+// ---- the root .dockerignore keeps the build context small (WS-09) ----
+
+/// Pattern lines of an ignore file: trimmed of spaces and `\r`, without blank and `#` lines.
+fn ignore_patterns(text: &str) -> Vec<String> {
+    text.lines()
+        .map(|l| l.trim_matches(|c| c == ' ' || c == '\r'))
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(str::to_string)
+        .collect()
+}
+
+/// AC-01: the first pattern is `*`, every later one starts with `!`.
+fn ignore_shape_problems(patterns: &[String]) -> Vec<String> {
+    let Some(first) = patterns.first() else {
+        return vec![".dockerignore has no patterns".to_string()];
+    };
+    let mut out = Vec::new();
+    if first != "*" {
+        out.push("first pattern is not *".to_string());
+    }
+    for (i, p) in patterns.iter().enumerate().skip(1) {
+        if !p.starts_with('!') {
+            out.push(format!("pattern {} {p} does not start with !", i + 1));
+        }
+    }
+    out
+}
+
+/// AC-02: the context sources of the `COPY`/`ADD` lines (shell form, not `--from=`).
+fn context_sources(lines: &[String]) -> Vec<String> {
+    lines
+        .iter()
+        .filter_map(|l| copy_parts(l))
+        .filter(|(_, flags, _)| !flags.iter().any(|f| f.starts_with("--from=")))
+        .flat_map(|(_, _, ops)| {
+            let n = ops.len().saturating_sub(1);
+            ops.into_iter()
+                .take(n)
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// The (missing, extra) `!<source>` lines, compared as sets after the leading `*`.
+fn ignore_mismatch(patterns: &[String], sources: &[String]) -> (Vec<String>, Vec<String>) {
+    let have: std::collections::BTreeSet<&str> =
+        patterns.iter().skip(1).map(String::as_str).collect();
+    let want: Vec<String> = sources.iter().map(|s| format!("!{s}")).collect();
+    let missing = want
+        .iter()
+        .filter(|w| !have.contains(w.as_str()))
+        .cloned()
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let extra = have
+        .into_iter()
+        .filter(|h| !want.iter().any(|w| w == h))
+        .map(str::to_string)
+        .collect();
+    (missing, extra)
+}
+
+fn strs(v: &[&str]) -> Vec<String> {
+    v.iter().map(|s| s.to_string()).collect()
+}
+
+#[test]
+fn ws09_ignore_shape_examples() {
+    let shape = |t: &str| ignore_shape_problems(&ignore_patterns(t));
+    for ok in [
+        "*\n!rust-toolchain.toml\n",
+        "*\n!rust-toolchain.toml\n!ide/.node-version\n",
+        "# only the toolchain pin\n\n*\n!rust-toolchain.toml\n",
+        "*\r\n!rust-toolchain.toml\r\n",
+        "*\n",
+    ] {
+        assert!(shape(ok).is_empty(), "{ok:?}: {:?}", shape(ok));
+    }
+    assert_eq!(shape("target\n.git\n")[0], "first pattern is not *");
+    assert_eq!(
+        shape("!rust-toolchain.toml\n*\n"),
+        [
+            "first pattern is not *",
+            "pattern 2 * does not start with !"
+        ]
+    );
+    assert_eq!(
+        shape("*\n!rust-toolchain.toml\nnode_modules\n"),
+        ["pattern 3 node_modules does not start with !"]
+    );
+    assert_eq!(shape("# c\n\n"), [".dockerignore has no patterns"]);
+}
+
+#[test]
+fn ws09_context_sources_examples() {
+    let src = |l: &[&str]| context_sources(&strs(l));
+    let today = "COPY --chown=vscode rust-toolchain.toml /tmp/alg-toolchain/rust-toolchain.toml";
+    assert_eq!(src(&[today]), ["rust-toolchain.toml"]);
+    assert_eq!(
+        src(&[today, "COPY ide/.node-version /tmp/n"]),
+        ["rust-toolchain.toml", "ide/.node-version"]
+    );
+    assert!(src(&["COPY --from=builder /out/x /x"]).is_empty());
+    assert_eq!(src(&["ADD a.txt b.txt /dst/"]), ["a.txt", "b.txt"]);
+    assert!(src(&["RUN echo COPY a b", "FROM x"]).is_empty());
+}
+
+#[test]
+fn ws09_ignore_mismatch_examples() {
+    let today = "COPY --chown=vscode rust-toolchain.toml /tmp/alg-toolchain/rust-toolchain.toml";
+    let check = |lines: &[&str], pats: &[&str]| {
+        ignore_mismatch(&strs(pats), &context_sources(&strs(lines)))
+    };
+    let none = Vec::<String>::new();
+    let base = ["*", "!rust-toolchain.toml"];
+    assert_eq!(check(&[today], &base), (none.clone(), none.clone()));
+    assert_eq!(
+        check(&[today, "COPY ide/.node-version /tmp/n"], &base),
+        (strs(&["!ide/.node-version"]), none.clone())
+    );
+    assert_eq!(
+        check(&[today], &["*", "!rust-toolchain.toml", "!Cargo.lock"]),
+        (none.clone(), strs(&["!Cargo.lock"]))
+    );
+    assert_eq!(
+        check(&[today, "COPY --from=builder /out/x /x"], &base),
+        (none.clone(), none.clone())
+    );
+    assert_eq!(
+        check(&["ADD a.txt b.txt /dst/"], &["*", "!b.txt", "!a.txt"]),
+        (none.clone(), none.clone())
+    );
+    assert_eq!(check(&["RUN true"], &["*"]), (none.clone(), none));
+}
+
+fn dockerignore_patterns() -> Vec<String> {
+    ignore_patterns(&read(".dockerignore"))
+}
+
+#[test]
+fn ws09_dockerignore_shape() {
+    let bad = ignore_shape_problems(&dockerignore_patterns());
+    assert!(bad.is_empty(), ".dockerignore shape: {bad:?}");
+}
+
+#[test]
+fn ws09_dockerignore_matches_dockerfile_copies() {
+    let (missing, extra) =
+        ignore_mismatch(&dockerignore_patterns(), &context_sources(&dockerfile()));
+    assert!(
+        missing.is_empty() && extra.is_empty(),
+        ".dockerignore missing {missing:?}, extra {extra:?}"
+    );
+}
+
+#[test]
+fn ws09_build_context_is_root() {
+    let v: serde_json::Value = serde_json::from_str(&read(".devcontainer/devcontainer.json"))
+        .expect("devcontainer.json is plain JSON");
+    assert_eq!(v["build"]["context"], "..");
+    assert_eq!(v["build"]["dockerfile"], "Dockerfile");
 }

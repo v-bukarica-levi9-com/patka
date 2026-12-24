@@ -270,7 +270,10 @@ The `ide/` project does not exist yet, so the Node.js and pnpm steps below apply
 Two ways to get the tools:
 
 - Open the repository in the Dev Container (Linux ARM64, the same as the factory workers). It holds the pinned Rust,
-  LLVM, clang, Node.js and pnpm.
+  LLVM, clang, Node.js and pnpm. The image build sends only the files its `Dockerfile` copies to Docker. The root
+  `.dockerignore` lists them (`*`, then one `!<path>` per copied file), so `target/` and `.git` stay out. When you add a
+  `COPY` or `ADD` of a context file to `.devcontainer/Dockerfile`, add its `!<path>` line there too; a test fails
+  when the two differ.
 - Or install `rustup` (the pinned toolchain in `rust-toolchain.toml` installs itself), the LLVM and clang versions
   named in the Dev Container definition, and that Node.js version with `pnpm`.
 
