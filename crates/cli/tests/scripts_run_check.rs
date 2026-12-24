@@ -35,7 +35,7 @@ fn run_real(te: &ScriptEnv, cwd: &Path, target: &Path, args: &[&str], with_cargo
             cmd.env(key, v);
         }
     }
-    cmd.output().expect("run scripts/run")
+    common::run_command(&mut cmd)
 }
 
 fn envelope_message(out: &Output) -> (String, serde_json::Value) {

@@ -5,11 +5,49 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Child, Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::SystemTime;
 
 use jsonschema::Validator;
+
+// ---- The harness lock: no process starts while a file is being written ----
+//
+// A child that forks while another thread holds a write-open executable keeps that file
+// open in the child, and a later exec of it fails with ETXTBSY. Writers take the write
+// side, spawns the read side (so spawns run in parallel).
+
+static HARNESS_LOCK: RwLock<()> = RwLock::new(());
+
+/// The write side: held around one file write, never across a spawn or a nested take.
+pub fn lock_writes() -> RwLockWriteGuard<'static, ()> {
+    HARNESS_LOCK.write().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The read side: held only around `Command::spawn`.
+pub fn lock_spawns() -> RwLockReadGuard<'static, ()> {
+    HARNESS_LOCK.read().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Spawn the command under the spawn lock; the lock is released before this returns.
+pub fn spawn_command(cmd: &mut Command) -> Child {
+    let spawned = {
+        let _guard = lock_spawns();
+        cmd.spawn()
+    };
+    spawned.unwrap_or_else(|e| panic!("cannot run {:?}: {e}", cmd.get_program()))
+}
+
+/// Like `Command::output()`, with the spawn under the lock and the wait outside it.
+pub fn run_command(cmd: &mut Command) -> Output {
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    spawn_command(cmd)
+        .wait_with_output()
+        .unwrap_or_else(|e| panic!("cannot wait for {:?}: {e}", cmd.get_program()))
+}
 
 /// The repository root.
 pub fn workspace_root() -> PathBuf {
@@ -30,18 +68,18 @@ pub fn is_exact_version(s: &str) -> bool {
 
 /// The packages of the workspace members, from `cargo metadata --no-deps --locked`.
 pub fn workspace_packages() -> Vec<serde_json::Value> {
-    let out = std::process::Command::new(env!("CARGO"))
-        .args([
-            "metadata",
-            "--format-version",
-            "1",
-            "--no-deps",
-            "--locked",
-            "--manifest-path",
-        ])
-        .arg(workspace_root().join("Cargo.toml"))
-        .output()
-        .expect("run cargo metadata");
+    let out = run_command(
+        Command::new(env!("CARGO"))
+            .args([
+                "metadata",
+                "--format-version",
+                "1",
+                "--no-deps",
+                "--locked",
+                "--manifest-path",
+            ])
+            .arg(workspace_root().join("Cargo.toml")),
+    );
     assert!(
         out.status.success(),
         "cargo metadata failed: {}",
@@ -84,10 +122,7 @@ pub fn version_result_schema() -> Validator {
 
 /// Run the built `alg` binary with the arguments.
 pub fn run_alg(args: &[&str]) -> std::process::Output {
-    std::process::Command::new(env!("CARGO_BIN_EXE_alg"))
-        .args(args)
-        .output()
-        .unwrap_or_else(|e| panic!("cannot run alg: {e}"))
+    run_command(Command::new(env!("CARGO_BIN_EXE_alg")).args(args))
 }
 
 /// AC-08: stdout is exactly one JSON object, one `\n`, then nothing; it validates against the
@@ -218,6 +253,7 @@ fn copy_tree(from: &Path, to: &Path) {
         if entry.file_type().unwrap().is_dir() {
             copy_tree(&entry.path(), &target);
         } else {
+            let _guard = lock_writes();
             std::fs::copy(entry.path(), &target).unwrap(); // keeps the file mode
         }
     }
@@ -263,6 +299,7 @@ impl ScriptEnv {
     fn write_repo_bytes(&self, rel: &str, bytes: &[u8]) {
         let p = self.repo().join(rel);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        let _guard = lock_writes();
         std::fs::write(p, bytes).unwrap();
     }
 
@@ -276,6 +313,7 @@ impl ScriptEnv {
 
     fn write_exe(&self, name: &str, text: &str) {
         let p = self.bin().join(name);
+        let _guard = lock_writes();
         let _ = std::fs::remove_file(&p);
         std::fs::write(&p, text).unwrap();
         std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -411,9 +449,7 @@ impl ScriptEnv {
         } else {
             Stdio::null()
         });
-        let mut child = cmd
-            .spawn()
-            .unwrap_or_else(|e| panic!("cannot run {name}: {e}"));
+        let mut child = spawn_command(&mut cmd);
         if let Some(bytes) = stdin {
             let mut pipe = child.stdin.take().unwrap();
             let _ = pipe.write_all(bytes); // the script may exit before it reads
