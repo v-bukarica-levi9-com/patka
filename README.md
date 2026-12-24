@@ -189,8 +189,10 @@ again and reports `FAIL` with `EVIDENCE_STALE` on a difference.
 
 ## Status
 
-**Nothing is built yet.** The repository holds the specification, the decisions, the architecture and the plan.
-The commands below are the ones the code will have. They do not work today.
+**Only the foundation is built.** The Cargo workspace, the Dev Container and the `alg` command-line skeleton work.
+The skeleton prints the JSON output envelope, maps the status to an exit code and logs to stderr. It has two calls:
+`alg --version` and `alg --help`. Every other command below is planned and does not work yet. The repository also holds
+the specification, the decisions, the architecture and the plan.
 
 Planned for the first release:
 
@@ -257,11 +259,13 @@ The 30 work items, in build order. The detailed plan files are under `.factory9/
 
 ## Run it locally
 
-No version is pinned yet, because there is no code. Work item `001` pins them in files you can read after it lands:
+The versions are pinned in files you can read:
 
-- the Rust version in `rust-toolchain.toml`;
-- the LLVM and clang versions and the Node.js version in the Dev Container definition under `.devcontainer/`;
-- the Node.js version also in a version file in `ide/`.
+- the Rust version (`1.100.1`) in `rust-toolchain.toml`;
+- the LLVM and clang version (23), Node.js, pnpm and `cargo-deny` in `.devcontainer/Dockerfile`;
+- the dependency versions in `Cargo.lock`, which is committed. Use `--locked` so a build never changes it.
+
+The `ide/` project does not exist yet, so the Node.js and pnpm steps below apply only after it is added.
 
 Two ways to get the tools:
 
@@ -286,12 +290,29 @@ names the missing part, and stops. It never shows a raw linker error. The same t
 
 ### Build and try the CLI
 
+The package `cli` builds the binary `alg`. These calls work today:
+
 ```sh
-cargo build
+cargo build --locked
+cargo run -p cli -- --version     # status PASS, exit 0
+cargo run -p cli -- --help        # usage text, exit 0
+```
+
+`--version` (or `-V`) prints the envelope with `result` set to `{cliVersion, graphSchemaVersion, semanticsVersion,
+abiVersion}`. `--help` (or `-h`) is the only call that prints text instead of JSON. A call with no subcommand, an unknown
+flag, or `-v` together with `-q` gives status `ERROR`, exit 2 and the diagnostic `USAGE_ERROR`, whose message names the
+wrong argument. The diagnostic codes are listed in `docs/diagnostics.md`.
+
+Logs go to stderr as plain text lines, never to stdout. `-q` logs only errors, no flag logs info, `-v` logs debug and
+`-vv` logs trace. Each call logs `command_started` and `command_finished` (status, exit code, duration).
+
+The commands below are planned. They do not work yet:
+
+```sh
 cargo run -p cli -- validate examples/sum.graph.json
 ```
 
-Commands. Each prints one JSON object on stdout; logs go to stderr:
+Each planned command prints one JSON object on stdout; logs go to stderr:
 
 ```sh
 validate graph.json
@@ -335,10 +356,10 @@ rejected before processing (too large, unsupported version, stale test set, stal
 
 ```sh
 cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
 cargo deny check
-cargo test -p cli --release --test e2e     # end-to-end scenarios; JUnit report in target/e2e/report.xml
+cargo test -p cli --release --locked --test e2e     # end-to-end scenarios; JUnit report in target/e2e/report.xml
 cd ide
 pnpm install --frozen-lockfile
 pnpm lint
@@ -350,6 +371,9 @@ pnpm build
 The macOS app is checked by hand against `docs/release/macos-app-checklist.md`. There is no CI file yet.
 
 ## Configuration
+
+Today the only settings are the flags `-v` and `-q` (see "Build and try the CLI"). The rest of this section describes
+the planned settings: `toolchain.toml` is not read yet.
 
 Settings come from CLI flags and from an optional `toolchain.toml` in the project folder. Flags win over the file, and
 the file wins over the defaults. The effective settings are written into each manifest. The file has the tables
@@ -380,6 +404,8 @@ the file wins over the defaults. The effective settings are written into each ma
 | `[llm].max_attempts` | Attempts per LLM request (retry on HTTP 429 and 5xx) | 3 | no |
 | `[target]` | Default compilation target | example `aarch64-linux-gnu`; the default is not fixed yet | no |
 | LLM API key | Key for the built-in agent. Read only from the environment or the OS keychain, never from a project file, never logged. The variable name is not fixed yet | set in your shell | only for `propose` without a recorded reply |
+| `-v`, `-vv` | Log more on stderr (debug, trace). Works today | `-vv` | no |
+| `-q` | Log only errors on stderr. Works today. Not allowed together with `-v` | `-q` | no |
 | `--seed` | Seed of the random test cases | example `42`; the default is not fixed yet | no |
 
 Without a provider and without a recorded reply, `propose` reports `LLM_NOT_CONFIGURED`.
@@ -393,5 +419,9 @@ Without a provider and without a recorded reply, `propose` reports `LLM_NOT_CONF
 - `knowledge/`: research notes on LLVM and Cranelift, process limits, wasmtime, Windows linking and Tauri.
 - `glossary.md`: terms of the outside tools these notes rely on (wasmtime, Cranelift, Tauri, Windows linking). Terms of
   this project are explained in this README.
-- `docs/` (planned): semantics, the export ABI, diagnostic codes, assumptions, Windows install notes.
-- `schemas/` (planned): the JSON Schemas of every file format and command output.
+- `docs/diagnostics.md`: the diagnostic codes. `docs/` will also get semantics, the export ABI, assumptions and Windows
+  install notes.
+- `schemas/`: the JSON Schemas. Today: `cli-output-0.1.schema.json` (the output envelope) and
+  `cli/version-0.1.schema.json` (the result of `--version`). The schemas of the other file formats and command outputs
+  are planned.
+- `capabilities/`: the specification of what is built, one folder per capability (`cli-output`, `workspace`).
