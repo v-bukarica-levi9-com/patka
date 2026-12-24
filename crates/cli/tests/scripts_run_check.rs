@@ -1,7 +1,7 @@
 //! Tests of `scripts/run` (AC-09, THR-03) with the real cargo and alg, and of `scripts/check`.
 
 mod common;
-use common::{ScriptEnv, assert_one_object, workspace_root};
+use common::{ScriptEnv, assert_one_object, find_on_path, pinned_versions, workspace_root};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -14,10 +14,8 @@ fn run_real(te: &ScriptEnv, cwd: &Path, target: &Path, args: &[&str], with_cargo
         for tool in ["cc", "ld"] {
             let link = te.bin().join(tool);
             if !link.exists() {
-                let real = std::env::split_paths(&std::env::var_os("PATH").unwrap())
-                    .map(|d| d.join(tool))
-                    .find(|p| p.is_file())
-                    .unwrap_or_else(|| panic!("`{tool}` is needed to build alg"));
+                let real =
+                    find_on_path(tool).unwrap_or_else(|| panic!("`{tool}` is needed to build alg"));
                 std::os::unix::fs::symlink(real, link).unwrap();
             }
         }
@@ -116,14 +114,7 @@ fn check_env(fail_on: Option<&str>, with_deny: bool) -> ScriptEnv {
     let te = ScriptEnv::new();
     te.link_posix_utils();
     te.fake_uname("Linux", "aarch64");
-    let wanted = std::fs::read_to_string(te.repo().join(".devcontainer/Dockerfile"))
-        .unwrap()
-        .lines()
-        .find_map(|l| {
-            l.strip_prefix("ARG CARGO_DENY_VERSION=")
-                .map(str::to_string)
-        })
-        .unwrap();
+    let (_, wanted) = pinned_versions();
     let fail = fail_on.map(|p| [(p, "", 1)]).unwrap_or_default();
     te.fake_tool("cargo", &fail, ("", 0));
     if with_deny {
