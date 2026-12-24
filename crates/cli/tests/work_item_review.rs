@@ -1115,3 +1115,43 @@ fn ac09_needs_without_dependency_id_fails() {
     let errs = check_review(&doc, &rows, &spec);
     assert!(has_msg(&errs, &["017", "Needs", "011"]), "{errs:?}");
 }
+
+/// Reads the real review document and the real spec; a missing document fails naming the path.
+fn real_inputs() -> (String, Vec<Row>, String) {
+    let root = common::workspace_root();
+    let doc = std::fs::read_to_string(root.join("docs/work-item-review.md"))
+        .unwrap_or_else(|e| panic!("cannot read docs/work-item-review.md: {e}"));
+    let spec = std::fs::read_to_string(root.join(".factory9/system-spec.md")).unwrap();
+    (doc, load_rows(&root), spec)
+}
+
+fn assert_no_failure(errs: Vec<String>) {
+    for e in &errs {
+        println!("{e}");
+    }
+    assert!(errs.is_empty(), "{} failures: {errs:?}", errs.len());
+}
+
+#[test]
+fn ac01_real_document_has_one_section_per_row() {
+    let (doc, rows, _) = real_inputs();
+    assert_no_failure(check_sections(&doc, &rows));
+}
+
+#[test]
+fn ac03_ac04_ac05_real_document_layout() {
+    let (doc, rows, spec) = real_inputs();
+    let mut errs = check_layout(&doc, &rows, &spec);
+    errs.extend(check_size(&doc, &rows, &spec));
+    errs.extend(check_must_not(&doc));
+    assert_no_failure(errs);
+}
+
+#[test]
+fn ac06_ac07_ac09_real_document_table_and_environment() {
+    let (doc, rows, _) = real_inputs();
+    let mut errs = check_depends_on(&doc, &rows);
+    errs.extend(check_environment(&doc));
+    errs.extend(check_table(&doc, &rows));
+    assert_no_failure(errs);
+}
