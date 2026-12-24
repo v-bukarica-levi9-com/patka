@@ -278,3 +278,199 @@ depends_on: [011a]
 **Already on main**: `crates/cli/tests/` has no `e2e.rs`. The commands the scenario runs (`propose`, `accept`, `validate`, `render`, `compile`, `generate-tests`, `verify`, `evidence`) do not exist in `crates/cli/src`.
 **Verdict**: blocked
 **Needs**: 012
+
+## 017 wasm32-target
+
+**Size**: 6, fits. AC-51 (1), AC-52 (4 items), AC-53 (1).
+**Must not**:
+- Must not let the wasm32 module import anything (AC-51: a core Wasm module with no imports).
+- Must not reserve multi-GiB address space in the wasmtime worker (the scope says "no multi-GiB reservation").
+- Must not add a dependency outside `[workspace.dependencies]` of the root `Cargo.toml`, nor any not from crates.io (`deny.toml`).
+- Must not change the layer rules in `crates/cli/tests/layering.rs`.
+**Depends on**: 016 (not merged). 016 is blocked. No open decision. A build environment with LLVM and clang, which a person must provide.
+**Environment needs**: LLVM and clang
+**Already on main**: `crates/codegen/src/lib.rs` is a stub. There is no wasm32 target, no wasm ABI variant, no wasmtime worker and no `e2e.rs` in `crates/cli/tests/`. wasmtime is a crate from crates.io, so no wasmtime binary is needed; LLVM is needed for wasm32 code generation.
+**Verdict**: blocked
+**Needs**: 016 (blocked) and LLVM and clang
+
+## 018 macos-arm64-target
+
+**Size**: 2, fits. AC-54 (1), AC-55 (1).
+**Must not**:
+- Must not claim a macOS result from a Linux run: the e2e run must happen on the macOS ARM64 machine.
+- Must not change the Linux runner mechanisms of row 010 to make the macOS ones pass.
+- Must not add a dependency outside `[workspace.dependencies]` of the root `Cargo.toml`, nor any not from crates.io (`deny.toml`).
+- Must not use `sandbox-exec` for a network block (it is deprecated; artifacts have no network by construction through the import check, AC-55).
+**Depends on**: 016 (not merged). 016 is blocked. D-47 (open): the CI system. D-48 (open): who deploys and where. The macOS ARM64 machine, which a person must provide.
+**Environment needs**: macOS ARM64 machine
+**Already on main**: `crates/codegen/src/lib.rs` and `crates/verify/src/lib.rs` are stubs. There is no `aarch64-apple-darwin` target and no macOS runner mechanism. The sandbox reports `Linux aarch64`.
+**Verdict**: blocked
+**Needs**: 016 (blocked), D-47, D-48 and the macOS ARM64 machine
+
+## 019 windows-x86-64-target
+
+**Size**: 7, fits. AC-56 (4 items), AC-57 (1), AC-58 (1), AC-85 (1).
+**Must not**:
+- Must not ship any Microsoft file: the row links with the user's installed MSVC Build Tools and Windows SDK (D-64).
+- Must not claim a Windows result from a Linux run: the e2e run must happen on the Windows x86_64 machine.
+- Must not drop the `LINKER_NOT_FOUND` error when the linker or the SDK is missing (AC-56).
+- Must not add a dependency outside `[workspace.dependencies]` of the root `Cargo.toml`, nor any not from crates.io (`deny.toml`).
+**Depends on**: 016 (not merged). 016 is blocked. D-47 (open): the CI system. D-48 (open): who deploys and where. The Windows x86_64 machine with MSVC Build Tools and Windows SDK, which a person must provide.
+**Environment needs**: Windows x86_64 machine with MSVC Build Tools and Windows SDK
+**Already on main**: `docs/install-windows.md` does not exist. There is no `x86_64-pc-windows-msvc` build, no COFF or PE code, no Job Object limit and no Windows ABI variant. The sandbox reports `Linux aarch64`.
+**Verdict**: blocked
+**Needs**: 016 (blocked), D-47, D-48 and the Windows x86_64 machine
+
+## 020 performance-report
+
+**Size**: 5, fits. AC-59 (4 items), AC-60 (1).
+**Must not**:
+- Must not set a performance threshold (the intent says "with no thresholds").
+- Must not produce the macOS or Windows reports; they come in row 029.
+- Must not time a C reference program before it gives the expected results on the corpus cases (AC-60).
+- Must not add a dependency outside `[workspace.dependencies]` of the root `Cargo.toml`, nor any not from crates.io (`deny.toml`).
+**Depends on**: 017 (not merged). 017 is blocked. No open decision. A build environment with LLVM and clang, which a person must provide.
+**Environment needs**: LLVM and clang
+**Already on main**: There is no `measure` command in `crates/cli/src`, no extended corpus and no C reference programs. The row needs a compiler for `aarch64-unknown-linux-gnu` and for wasm32.
+**Verdict**: blocked
+**Needs**: 017 (blocked) and LLVM and clang
+
+## 021 ide-foundation
+
+**Size**: 5, fits. AC-61 (4 items), AC-62 (1).
+**Must not**:
+- Must not add UI features (the scope says "No UI features").
+- Must not change the files in `schemas/`; the types are generated from them.
+- Must not add an unpinned tool version: Node.js and pnpm use the exact versions of AC-61.
+- Must not change the Rust workspace or its layer rules in `crates/cli/tests/layering.rs`.
+**Depends on**: 002 (not merged). No open decision. Node.js and pnpm, and network access to registry.npmjs.org, which a person must provide.
+**Environment needs**: Node.js and pnpm; network beyond github.com and index.crates.io
+**Already on main**: There is no `ide/` folder. `.devcontainer/Dockerfile` pins `NODE_VERSION=26.15.1` and `PNPM_VERSION=12.30.1`, but `AGENTS.md` says the build environment has no Node.js or pnpm, and the sandbox reaches only github.com and index.crates.io (CL-03).
+**Verdict**: blocked
+**Needs**: a build environment with Node.js 26.15.1 and pnpm 12.30.1 (.devcontainer/Dockerfile NODE_VERSION, PNPM_VERSION) and access to registry.npmjs.org
+
+## 022 browser-core
+
+**Size**: 3, fits. AC-63 (1), AC-64 (2 items).
+**Must not**:
+- Must not change the results of `validate` or `render`; the parity tests compare them with the CLI.
+- Must not make `model`, `validate` or `render` depend on a crate that does not build for `wasm32-unknown-unknown` (AC-63).
+- Must not change the layer rules in `crates/cli/tests/layering.rs` except for the new wasm crate, and only as the spec names.
+- Must not add a dependency outside `[workspace.dependencies]` of the root `Cargo.toml`, nor any not from crates.io (`deny.toml`).
+**Depends on**: 003, 005 and 021 (none merged). 021 is blocked. No open decision. Network access beyond github.com and index.crates.io for the `wasm32-unknown-unknown` target, which a person must provide.
+**Environment needs**: network beyond github.com and index.crates.io
+**Already on main**: There is no wasm crate and no `ide/` folder. Only `aarch64-unknown-linux-gnu` is installed (`rustup target list --installed`); the `wasm32-unknown-unknown` target needs a host outside the sandbox's network.
+**Verdict**: blocked
+**Needs**: 021 (blocked) and the wasm32-unknown-unknown target (only aarch64-unknown-linux-gnu is installed: `rustup target list --installed`)
+
+## 023 svg-editor-prototype
+
+**Size**: 3, fits. AC-65 (3 items).
+**Must not**:
+- Must not add editing (the scope says "No editing"); it is row 025.
+- Must not draw from anything but the layout JSON of the browser core.
+- Must not drop the element IDs from the drawn elements.
+- Must not add a dependency outside the pinned ones of row 021.
+**Depends on**: 022 (not merged). 022 is blocked. No open decision. Node.js and pnpm, which a person must provide.
+**Environment needs**: Node.js and pnpm
+**Already on main**: There is no `ide/` folder and no `ide/src/editor/`. `AGENTS.md` says the build environment has no Node.js or pnpm.
+**Verdict**: blocked
+**Needs**: 022 (blocked) and Node.js and pnpm
+
+## 024 tauri-app-shell
+
+**Size**: 8, fits. AC-66 (1), AC-67 (3 items), AC-68 (4 items).
+**Must not**:
+- Must not let `save` write outside the open project folder (AC-67).
+- Must not grant a Tauri permission or a capability beyond the ones the app needs (D-61).
+- Must not add a dependency outside `[workspace.dependencies]` of the root `Cargo.toml`, nor any not from crates.io (`deny.toml`).
+- Must not build the macOS or Windows app; the scope names only the Linux ARM64 build.
+**Depends on**: 022 and 023 (none merged). Both are blocked. No open decision. Node.js and pnpm, which a person must provide.
+**Environment needs**: Node.js and pnpm
+**Already on main**: There is no `app` crate and no `ide/` folder. WebKitGTK is missing in the sandbox (`pkg-config --exists webkit2gtk-4.1` fails), so the Tauri build cannot run here; the Dev Container installs `libwebkit2gtk-4.1-dev`.
+**Verdict**: blocked
+**Needs**: 022, 023 and Node.js and pnpm
+
+## 025 svg-editor-editing
+
+**Size**: 6, fits. AC-69 (3 items), AC-70 (2 items), AC-71 (1).
+**Must not**:
+- Must not save a change that the Wasm core rejects as invalid.
+- Must not offer an editing action that works only with the mouse (AC-71).
+- Must not change the layout JSON format of the browser core.
+- Must not add a dependency outside the pinned ones of row 021.
+**Depends on**: 023 and 024 (none merged). Both are blocked. No open decision. Node.js and pnpm, which a person must provide.
+**Environment needs**: Node.js and pnpm
+**Already on main**: There is no `ide/` folder and no editor code. `AGENTS.md` says the build environment has no Node.js or pnpm.
+**Verdict**: blocked
+**Needs**: 023, 024 and Node.js and pnpm
+
+## 026 ide-agent-panel
+
+**Size**: 5, fits. AC-72 (4 items), AC-73 (1).
+**Must not**:
+- Must not accept the graph and the contract in one action: the contract is a separate action (AC-72).
+- Must not write outside the open project folder (the path rule of AC-67).
+- Must not put the LLM key in any response, log or file (AC-73).
+- Must not call a live provider in a test: the tests use a recorded reply.
+**Depends on**: 014 and 025 (none merged). 025 is blocked; 014 is not blocked. No open decision. Node.js and pnpm, which a person must provide.
+**Environment needs**: Node.js and pnpm
+**Already on main**: There is no `app` crate, no `ide/` folder and no `propose` or `accept` command in `crates/cli/src`. `crates/agent/src/lib.rs` is a stub.
+**Verdict**: blocked
+**Needs**: 025 (014 is not blocked) and Node.js and pnpm
+
+## 027 ide-compile-verify-evidence
+
+**Size**: 6, fits. AC-74 (5 items), AC-75 (1).
+**Must not**:
+- Must not run the compile, verify or evidence logic apart from the core code of the CLI (D-62, D-67).
+- Must not run a long command on the UI thread (AC-75).
+- Must not leave a child process running after `cancel` or after the window is closed (AC-75).
+- Must not change the check logic of row 011 or the manifest of row 012.
+**Depends on**: 012 and 025 (none merged). Both are blocked. No open decision. Node.js and pnpm, which a person must provide.
+**Environment needs**: Node.js and pnpm
+**Already on main**: There is no `app` crate, no `ide/` folder and no `generate-tests`, `compile`, `verify` or `evidence` command in `crates/cli/src`.
+**Verdict**: blocked
+**Needs**: 012, 025 and Node.js and pnpm
+
+## 028 ide-e2e
+
+**Size**: 7, fits. AC-76 (5 items), AC-77 (1), AC-78 (1).
+**Must not**:
+- Must not weaken an AC-76 step or an axe-core rule to make a run pass.
+- Must not let the test double map an app command to anything but its CLI command.
+- Must not add a dependency outside the pinned ones of row 021, and no unpinned browser download.
+- Must not change the app commands of rows 024, 026 and 027.
+**Depends on**: 026 and 027 (none merged). Both are blocked. No open decision. Node.js and pnpm, a display for a desktop or browser test, and browser downloads beyond github.com and index.crates.io, which a person must provide.
+**Environment needs**: Node.js and pnpm; display for a desktop or browser test; network beyond github.com and index.crates.io
+**Already on main**: There is no `ide/` folder and no Playwright setup. The sandbox has no `/tmp/.X11-unix` and no `Xvfb`, and no Node.js or pnpm.
+**Verdict**: blocked
+**Needs**: 026, 027, a display, browser downloads
+
+## 029 release-acceptance
+
+**Size**: 4, fits. AC-79 (1), AC-80 (1), AC-81 (1), AC-82 (1).
+**Must not**:
+- Must not record an acceptance (AC-82) before the AC-79, AC-80 and AC-81 records exist.
+- Must not claim a macOS or Windows result from a Linux run.
+- Must not change code: the row reruns the e2e and `measure` on the release candidate.
+- Must not accept on behalf of the owner (D-01): the owner gives the acceptance.
+**Depends on**: 018, 019, 020 and 028 (none merged). All are blocked. D-03 (open): the deadline and demo. D-47 (open): the CI system. D-48 (open): who deploys and where. The macOS ARM64 machine and the Windows x86_64 machine with MSVC Build Tools and Windows SDK, which a person must provide.
+**Environment needs**: macOS ARM64 machine; Windows x86_64 machine with MSVC Build Tools and Windows SDK
+**Already on main**: There is no `docs/release/macos-app-checklist.md`, no release candidate and no acceptance record. The sandbox reports `Linux aarch64`.
+**Verdict**: blocked
+**Needs**: 018, 019, 020, 028, D-03, D-47, D-48, both machines
+
+## 030 release-packaging-and-signing
+
+**Size**: 3, fits. AC-83 (2 items), AC-84 (1).
+**Must not**:
+- Must not publish an unsigned macOS app or CLI binary (AC-84).
+- Must not publish anywhere but the place D-48 names.
+- Must not put the signing credentials in the repository, a log or a release asset.
+- Must not publish assets without the SHA-256 checksum file (AC-83).
+**Depends on**: 029 (not merged). 029 is blocked. D-48 (open): who deploys and where. D-69 (open): the macOS signing identity. The macOS ARM64 machine, which a person must provide.
+**Environment needs**: macOS ARM64 machine
+**Already on main**: There are no release assets, no checksum file and no signing or notarization script. D-69 has `status: open`. The sandbox reports `Linux aarch64`.
+**Verdict**: blocked
+**Needs**: 029, D-48, D-69, the macOS ARM64 machine
