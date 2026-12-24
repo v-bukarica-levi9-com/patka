@@ -83,13 +83,90 @@ fn write_waits_for_spawn() {
     assert_eq!(mode & 0o777, 0o755);
 }
 
-/// Hits of `pattern` in `text`, as `file:line: pattern`. A thread-scope spawn is no child start.
+/// True when `rest`, the text after a spawn call's `(`, starts a closure: `|` or `move` then `|`.
+fn starts_closure(rest: &str) -> bool {
+    let rest = rest.trim_start();
+    let rest = rest.strip_prefix("move").map_or(rest, str::trim_start);
+    rest.starts_with('|')
+}
+
+/// Hits of `pattern` in `text`, as `file:line: pattern`. A thread-scope spawn
+/// (`std::thread::Scope::spawn` with a closure) is no child start: for the spawn pattern a line is
+/// skipped only when every occurrence on it is followed by a closure and the line has no
+/// `Command`. Every line with any other pattern is a hit.
 fn hits(file: &str, text: &str, pattern: &str) -> Vec<String> {
+    let is_spawn = pattern == [".", "spawn("].concat();
+    let skipped = |line: &str| {
+        is_spawn
+            && !line.contains("Command")
+            && line
+                .match_indices(pattern)
+                .all(|(i, _)| starts_closure(&line[i + pattern.len()..]))
+    };
     text.lines()
         .enumerate()
-        .filter(|(_, l)| l.contains(pattern) && !l.contains(&["scope", pattern].concat()))
+        .filter(|(_, l)| l.contains(pattern) && !skipped(l))
         .map(|(i, _)| format!("{file}:{}: {pattern}", i + 1))
         .collect()
+}
+
+/// AC-01, AC-02, AC-03: `hits` skips only closure thread-scope spawns without `Command`.
+#[test]
+fn hits_skips_only_thread_scope_spawns() {
+    let spawn = [".", "spawn("].concat();
+    let output = [".", "output("].concat();
+    let status = [".", "status("].concat();
+    let sp = |pre: &str, post: &str| [pre, ".", "spawn(", post].concat();
+    let hit = |p: &str| vec![format!("sample.rs:1: {p}")];
+    let cases: Vec<(String, &str, Vec<String>)> = vec![
+        (sp("scope", "move || {"), &spawn, vec![]),
+        (sp("s", "|| work());"), &spawn, vec![]),
+        (sp("s", "move|| work());"), &spawn, vec![]),
+        (
+            sp("let c = child_scope", ").unwrap();"),
+            &spawn,
+            hit(&spawn),
+        ),
+        (sp("child_scope", ""), &spawn, hit(&spawn)),
+        (sp("scope", ")"), &spawn, hit(&spawn)),
+        (
+            sp("scope", "move || Command::new(\"x\")") + &sp("", ")"),
+            &spawn,
+            hit(&spawn),
+        ),
+        (
+            sp("child_scope", "move || Command::new(\"x\")") + &sp("", ")"),
+            &spawn,
+            hit(&spawn),
+        ),
+        (
+            sp("scope", "|| run(Command::new(\"x\")))"),
+            &spawn,
+            hit(&spawn),
+        ),
+        (sp("cmd", ")"), &spawn, hit(&spawn)),
+        (["scope", &output, ")"].concat(), &output, hit(&output)),
+        (
+            ["child_scope", &status, ")"].concat(),
+            &status,
+            hit(&status),
+        ),
+        (["child.wait_with", "_output()"].concat(), &output, vec![]),
+        (
+            [
+                sp("scope", "move || {"),
+                "x();".into(),
+                sp("child_scope", ")"),
+            ]
+            .join("\n"),
+            &spawn,
+            vec![format!("sample.rs:3: {spawn}")],
+        ),
+        (String::new(), &spawn, vec![]),
+    ];
+    for (text, pattern, want) in cases {
+        assert_eq!(hits("sample.rs", &text, pattern), want, "text: {text:?}");
+    }
 }
 
 /// AC-04: a test file that uses the harness starts no child and writes no file except through
