@@ -164,7 +164,7 @@ acs: [AC-10 (items 6-10)]
 - Must not build the macOS, Windows or wasm32 targets; they are rows 018, 019 and 017.
 **Depends on**: 003, 006 and 010 (none merged). 006 is blocked. No open decision. No person or machine.
 **Environment needs**: LLVM and clang
-**Already on main**: `crates/codegen/src/lib.rs` is a stub. There is no `corpus/`, no `docs/abi-0.1.md` and no `compile` or `run` command in `crates/cli/src`. The Dev Container installs `llvm-23` and `clang-23`, but the build environment has neither.
+**Already on main**: `crates/codegen/src/lib.rs` is a stub. There is no `corpus/`, no `docs/abi-0.1.md` and no `compile` or `run` command in `crates/cli/src`. The Dev Container installs `llvm-23` and `clang-23`, but the build environment has neither. When row 006 picks LLVM, every later row that builds the whole workspace with `codegen` (011, 012, 016, 017, 020, 027 and the rows after them) also needs LLVM and clang; those rows are blocked through 006 or 009 already, so their verdicts do not change.
 **Verdict**: blocked
 **Needs**: 006 (blocked) and LLVM and clang
 
@@ -358,10 +358,10 @@ depends_on: [011a]
 - Must not change the layer rules in `crates/cli/tests/layering.rs` except for the new wasm crate, and only as the spec names.
 - Must not add a dependency outside `[workspace.dependencies]` of the root `Cargo.toml`, nor any not from crates.io (`deny.toml`).
 **Depends on**: 003, 005 and 021 (none merged). 021 is blocked. No open decision. Network access beyond github.com and index.crates.io for the `wasm32-unknown-unknown` target, which a person must provide.
-**Environment needs**: network beyond github.com and index.crates.io
-**Already on main**: There is no wasm crate and no `ide/` folder. Only `aarch64-unknown-linux-gnu` is installed (`rustup target list --installed`); the `wasm32-unknown-unknown` target needs a host outside the sandbox's network.
+**Environment needs**: Node.js and pnpm; network beyond github.com and index.crates.io
+**Already on main**: There is no wasm crate and no `ide/` folder. Only `aarch64-unknown-linux-gnu` is installed (`rustup target list --installed`); the `wasm32-unknown-unknown` target needs a host outside the sandbox's network. The build environment has no Node.js or pnpm (AGENTS.md).
 **Verdict**: blocked
-**Needs**: 021 (blocked) and the wasm32-unknown-unknown target (only aarch64-unknown-linux-gnu is installed: `rustup target list --installed`)
+**Needs**: 021 (blocked), Node.js and pnpm (its AC-64 test is a Vitest test), and the wasm32-unknown-unknown target (only aarch64-unknown-linux-gnu is installed: `rustup target list --installed`)
 
 ## 023 svg-editor-prototype
 
