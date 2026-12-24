@@ -2,7 +2,7 @@
 code:
   levi9-demo/test-domain/patak:
     sources: [crates/cli/Cargo.toml, crates/cli/src/*.rs, crates/model/src/*.rs, schemas/cli-output-0.1.schema.json, schemas/cli/version-0.1.schema.json, crates/cli/tests/cli_help.rs, crates/cli/tests/cli_logs.rs, crates/cli/tests/cli_usage.rs, crates/cli/tests/cli_version.rs, crates/cli/tests/one_object.rs, crates/cli/tests/schema.rs, crates/cli/tests/common/mod.rs]
-    based_on: 5b6e290d9fdbb1e992e44e4805a655a8ed309b85
+    based_on: 736efda42e0e2da09ac69a531f4c7a9dda19d778
 ---
 
 # cli-output
