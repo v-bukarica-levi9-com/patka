@@ -76,7 +76,7 @@ fn ac13_unsupported_system_table() {
     for shell in SHELLS {
         for r in &rows {
             let te = env_with_utils();
-            te.fake_uname(r.s, r.m);
+            build(&te, &Machine::all(), (r.s, r.m)); // a supported system has every tool
             let out = te.run_script(shell, r.script, &[], None, &[]);
             let what = format!("{shell:?} {} {} {}", r.script, r.s, r.m);
             assert_eq!(
@@ -235,5 +235,291 @@ fn ac12_bad_version_table() {
                 te.calls()
             );
         }
+    }
+}
+
+/// The pinned values, read from the repository files (AC-11), never typed here.
+fn pinned() -> (String, String) {
+    let root = common::workspace_root();
+    let tc = std::fs::read_to_string(root.join("rust-toolchain.toml")).unwrap();
+    let chan = tc
+        .lines()
+        .find_map(|l| l.strip_prefix("channel = \""))
+        .and_then(|l| l.strip_suffix('"'))
+        .unwrap()
+        .to_string();
+    let df = std::fs::read_to_string(root.join(".devcontainer/Dockerfile")).unwrap();
+    let deny = df
+        .lines()
+        .find_map(|l| l.strip_prefix("ARG CARGO_DENY_VERSION="))
+        .unwrap()
+        .to_string();
+    (chan, deny)
+}
+
+/// What is on the fake machine.
+struct Machine {
+    git: bool,
+    cc: bool,
+    rustup: bool,
+    toolchain: bool,
+    clippy: bool,
+    deny: Option<&'static str>,
+    engine: Option<&'static str>,
+}
+
+impl Machine {
+    fn all() -> Machine {
+        Machine {
+            git: true,
+            cc: true,
+            rustup: true,
+            toolchain: true,
+            clippy: true,
+            deny: Some(""),
+            engine: None,
+        }
+    }
+}
+
+fn build(te: &ScriptEnv, m: &Machine, os: (&str, &str)) {
+    let (chan, deny) = pinned();
+    te.fake_uname(os.0, os.1);
+    if m.git {
+        te.fake_tool("git", &[], ("", 0));
+    }
+    if m.cc {
+        te.fake_tool("cc", &[], ("", 0));
+    }
+    if m.rustup {
+        let list = if m.toolchain {
+            format!("{chan}-aarch64-unknown-linux-gnu (default)\n")
+        } else {
+            "stable-aarch64-unknown-linux-gnu\n".to_string()
+        };
+        let mut comps =
+            String::from("cargo-aarch64-unknown-linux-gnu\nrustfmt-aarch64-unknown-linux-gnu\n");
+        if m.clippy {
+            comps += "clippy-aarch64-unknown-linux-gnu\n";
+        }
+        te.fake_tool(
+            "rustup",
+            &[("toolchain list", &list, 0), ("component list", &comps, 0)],
+            ("", 0),
+        );
+    }
+    if let Some(v) = m.deny {
+        let v = if v.is_empty() { deny.as_str() } else { v };
+        te.fake_tool("cargo-deny", &[], (&format!("cargo-deny {v}\n"), 0));
+    }
+    if let Some(e) = m.engine {
+        te.fake_tool(e, &[], ("", 0));
+    }
+}
+
+fn doctor(shell: Shell, m: &Machine, os: (&str, &str), args: &[&str]) -> (Vec<String>, i32) {
+    let te = env_with_utils();
+    build(&te, m, os);
+    let out = te.run_script(shell, "doctor", args, None, &[]);
+    assert_eq!(text(&out.stderr), "", "{shell:?}");
+    let lines = text(&out.stdout).lines().map(str::to_string).collect();
+    (lines, out.status.code().unwrap())
+}
+
+const LINUX: (&str, &str) = ("Linux", "aarch64");
+const MAC: (&str, &str) = ("Darwin", "arm64");
+const SKIPPED: &str = "skipped: container engine: only needed for the Dev Container (run scripts/doctor --devcontainer)";
+
+/// A row of the doctor table: machine, system, expected lines, exit code.
+struct DoctorRow(Machine, (&'static str, &'static str), Vec<String>, i32);
+
+/// AC-02, AC-03: the doctor table, 9 rows, under both shells.
+#[test]
+fn ac02_ac03_doctor_table() {
+    let (v, d) = pinned();
+    let git_linux = "missing: git: install the package git with your system's package manager (needs administrator rights)";
+    let cc_linux = "missing: cc: install build-essential (Debian, Ubuntu) or gcc with your system's package manager (needs administrator rights)";
+    let last = |n: usize, names: &str| format!("doctor: {n} missing: {names}");
+    let ok_tail = vec![
+        "ok: git".to_string(),
+        "ok: cc".to_string(),
+        "ok: rustup".to_string(),
+        format!("ok: toolchain {v} (rustfmt, clippy)"),
+        format!("ok: cargo-deny {d}"),
+        SKIPPED.to_string(),
+    ];
+    let mut rows: Vec<DoctorRow> = Vec::new();
+    let mut all = ok_tail.clone();
+    all.push("doctor: all prerequisites found".into());
+    rows.push(DoctorRow(Machine::all(), LINUX, all, 0));
+    let m = Machine {
+        rustup: false,
+        ..Machine::all()
+    };
+    rows.push(DoctorRow(
+        m,
+        LINUX,
+        vec![
+            "ok: git".into(),
+            "ok: cc".into(),
+            "missing: rustup: run scripts/setup, or see https://rustup.rs".into(),
+            format!("missing: toolchain {v}: needs rustup"),
+            format!("missing: cargo-deny {d}: needs rustup"),
+            SKIPPED.into(),
+            last(3, &format!("rustup, toolchain {v}, cargo-deny {d}")),
+        ],
+        1,
+    ));
+    let m = Machine {
+        toolchain: false,
+        ..Machine::all()
+    };
+    let mut l = ok_tail.clone();
+    l[3] = format!("missing: toolchain {v}: run scripts/setup");
+    l.push(last(1, &format!("toolchain {v}")));
+    rows.push(DoctorRow(m, LINUX, l, 1));
+    let m = Machine {
+        clippy: false,
+        ..Machine::all()
+    };
+    let mut l = ok_tail.clone();
+    l[3] = format!("missing: toolchain {v} component clippy: run scripts/setup");
+    l.push(last(1, &format!("toolchain {v} component clippy")));
+    rows.push(DoctorRow(m, LINUX, l, 1));
+    let m = Machine {
+        deny: Some("0.21.0"),
+        ..Machine::all()
+    };
+    let mut l = ok_tail.clone();
+    l[4] = format!("wrong version: cargo-deny 0.21.0, needs {d}: run scripts/setup");
+    l.push(last(1, &format!("cargo-deny {d}")));
+    rows.push(DoctorRow(m, LINUX, l, 1));
+    let m = Machine {
+        git: false,
+        ..Machine::all()
+    };
+    let mut l = ok_tail.clone();
+    l[0] = git_linux.into();
+    l.push(last(1, "git"));
+    rows.push(DoctorRow(m, LINUX, l, 1));
+    let m = Machine {
+        git: false,
+        ..Machine::all()
+    };
+    let mut l = ok_tail.clone();
+    l[0] = "missing: git: run xcode-select --install".into();
+    l.push(last(1, "git"));
+    rows.push(DoctorRow(m, MAC, l, 1));
+    let m = Machine {
+        cc: false,
+        ..Machine::all()
+    };
+    let mut l = ok_tail.clone();
+    l[1] = cc_linux.into();
+    l.push(last(1, "cc"));
+    rows.push(DoctorRow(m, LINUX, l, 1));
+    let m = Machine {
+        git: false,
+        rustup: false,
+        ..Machine::all()
+    };
+    let l = vec![
+        git_linux.to_string(),
+        "ok: cc".into(),
+        "missing: rustup: run scripts/setup, or see https://rustup.rs".into(),
+        format!("missing: toolchain {v}: needs rustup"),
+        format!("missing: cargo-deny {d}: needs rustup"),
+        SKIPPED.into(),
+        format!("doctor: 4 missing: git, rustup, toolchain {v}, cargo-deny {d}"),
+    ];
+    rows.push(DoctorRow(m, LINUX, l, 1));
+    for shell in SHELLS {
+        for (i, DoctorRow(m, os, lines, exit)) in rows.iter().enumerate() {
+            let (got, code) = doctor(shell, m, *os, &[]);
+            assert_eq!(&got, lines, "{shell:?} row {i}");
+            assert_eq!(code, *exit, "{shell:?} row {i}");
+        }
+    }
+}
+
+/// AC-04: the container engine line, 3 rows.
+#[test]
+fn ac04_container_engine_table() {
+    let engine_missing = "missing: container engine: install Docker (https://docs.docker.com/get-docker/) or Podman (https://podman.io)";
+    let rows: [(Option<&'static str>, &[&str], &str, i32); 3] = [
+        (None, &[], SKIPPED, 0),
+        (None, &["--devcontainer"], engine_missing, 1),
+        (
+            Some("podman"),
+            &["--devcontainer"],
+            "ok: container engine podman",
+            0,
+        ),
+    ];
+    for shell in SHELLS {
+        for (engine, args, line, exit) in rows {
+            let m = Machine {
+                engine,
+                ..Machine::all()
+            };
+            let (got, code) = doctor(shell, &m, LINUX, args);
+            assert_eq!(got[5], line, "{shell:?} {args:?}");
+            assert_eq!(code, exit, "{shell:?} {args:?}");
+        }
+    }
+}
+
+/// AC-11: the versions doctor wants come from the repository files.
+#[test]
+fn ac11_versions_from_repo_table() {
+    let (v, d) = pinned();
+    for shell in SHELLS {
+        // Row 1: the repository files.
+        let (got, code) = doctor(shell, &Machine::all(), LINUX, &[]);
+        assert_eq!(code, 0, "{shell:?}");
+        assert!(got.contains(&format!("ok: toolchain {v} (rustfmt, clippy)")));
+        assert!(got.contains(&format!("ok: cargo-deny {d}")));
+        // Row 2: a test copy with another channel.
+        let te = env_with_utils();
+        build(&te, &Machine::all(), LINUX);
+        te.write_repo_file(
+            "rust-toolchain.toml",
+            "[toolchain]\nchannel = \"1.99.0\"\ncomponents = [\"rustfmt\", \"clippy\"]\n",
+        );
+        let out = te.run_script(shell, "doctor", &[], None, &[]);
+        let lines: Vec<String> = text(&out.stdout).lines().map(str::to_string).collect();
+        assert!(
+            lines.contains(&"missing: toolchain 1.99.0: run scripts/setup".to_string()),
+            "{shell:?}: {lines:?}"
+        );
+        assert_eq!(out.status.code(), Some(1), "{shell:?}");
+    }
+}
+
+/// NFR-02: with everything present, doctor installs, downloads and builds nothing, and writes no file.
+#[test]
+fn nfr02_doctor_writes_nothing() {
+    for shell in SHELLS {
+        let te = env_with_utils();
+        build(&te, &Machine::all(), LINUX);
+        te.fake_tool("curl", &[], ("", 0));
+        te.fake_tool("cargo", &[], ("", 0));
+        let repo_before = tree_snapshot(&te.repo());
+        let home_before = tree_snapshot(&te.home());
+        let out = te.run_script(shell, "doctor", &[], None, &[]);
+        assert_eq!(out.status.code(), Some(0), "{shell:?}");
+        for c in te.calls() {
+            for bad in [
+                "curl",
+                "rustup toolchain install",
+                "rustup-init",
+                "cargo install",
+                "cargo build",
+            ] {
+                assert!(!c.starts_with(bad), "{shell:?}: {c}");
+            }
+        }
+        assert_eq!(tree_snapshot(&te.repo()), repo_before, "{shell:?}");
+        assert_eq!(tree_snapshot(&te.home()), home_before, "{shell:?}");
     }
 }
