@@ -21,3 +21,5 @@ The checks use `--locked`. After changing a `Cargo.toml`, run `cargo build` once
 - When several tasks add tests to the same folder, create the shared helpers in an earlier task and name them in the later ones.
 - The sandbox has no general network. Exact versions and image digests must come from files in the repository or from a person.
 - The build environment has no Node.js or pnpm.
+
+Read `.factory9/lessons.md` before you start: rules learned in this repository.
