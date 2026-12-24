@@ -346,6 +346,205 @@ fn check_review(doc: &str, rows: &[Row], spec: &str) -> Vec<String> {
     errs.extend(check_layout(doc, rows, spec));
     errs.extend(check_size(doc, rows, spec));
     errs.extend(check_must_not(doc));
+    errs.extend(check_depends_on(doc, rows));
+    errs.extend(check_environment(doc));
+    errs.extend(check_table(doc, rows));
+    errs
+}
+
+/// The body of the `## <heading>` section, up to the next `## ` line.
+fn heading_body(doc: &str, heading: &str) -> Option<String> {
+    let marker = format!("## {heading}");
+    let mut lines = doc.lines().skip_while(|l| l.trim_end() != marker);
+    lines.next()?;
+    let body: Vec<&str> = lines.take_while(|l| !l.starts_with("## ")).collect();
+    Some(body.join("\n"))
+}
+
+fn section_body(doc: &str, id: &str) -> Option<String> {
+    sections(doc)
+        .into_iter()
+        .find(|(sid, _, _)| sid == id)
+        .map(|(_, _, body)| body)
+}
+
+/// AC-06: every `depends_on` id of a row appears in its `**Depends on**:` part.
+fn check_depends_on(doc: &str, rows: &[Row]) -> Vec<String> {
+    let mut errs = Vec::new();
+    for r in rows {
+        let Some(body) = section_body(doc, &r.id) else {
+            continue;
+        };
+        let text = part(&body, "Depends on").unwrap_or("");
+        for dep in r.depends_on.iter().filter(|d| !text.contains(d.as_str())) {
+            errs.push(format!(
+                "row {}: the Depends on part does not name {dep}",
+                r.id
+            ));
+        }
+    }
+    errs
+}
+
+const NO_NEEDS: &str = "none beyond the Dev Container gates";
+
+/// The state (`yes` or `no`) of each environment item, with the failures of its lines.
+fn environment_items(doc: &str) -> (BTreeMap<&'static str, String>, Vec<String>) {
+    let mut errs = Vec::new();
+    let mut states = BTreeMap::new();
+    let Some(env) = heading_body(doc, "Environment today") else {
+        errs.push("the section `## Environment today` is missing".to_string());
+        return (states, errs);
+    };
+    for item in ENV_ITEMS {
+        let prefix = format!("- {item}:");
+        let lines: Vec<&str> = env.lines().filter(|l| l.starts_with(&prefix)).collect();
+        if lines.len() != 1 {
+            errs.push(format!(
+                "environment item `{item}` has {} lines, not exactly one",
+                lines.len()
+            ));
+            continue;
+        }
+        let rest = lines[0][prefix.len()..].trim();
+        let state = rest.split('.').next().unwrap_or("");
+        let source = rest.split_once("Source:").map_or("", |(_, s)| s.trim());
+        if (state != "yes" && state != "no") || !rest.starts_with(&format!("{state}. Source:")) {
+            errs.push(format!(
+                "environment item `{item}`: the line is not `yes|no. Source: <source>`"
+            ));
+        } else if source.is_empty() {
+            errs.push(format!("environment item `{item}` has no Source"));
+        } else {
+            states.insert(item, state.to_string());
+        }
+    }
+    (states, errs)
+}
+
+/// AC-07: eight item lines, and each row's needs name items that say `no`.
+fn check_environment(doc: &str) -> Vec<String> {
+    let (states, mut errs) = environment_items(doc);
+    for (id, _, body) in sections(doc) {
+        let needs = part(&body, "Environment needs").unwrap_or("");
+        if needs == NO_NEEDS {
+            continue;
+        }
+        for name in needs.split("; ") {
+            match states.get(name) {
+                Some(s) if s == "no" => {}
+                _ => errs.push(format!(
+                    "row {id}: environment need `{name}` is not one of the eight items that say no"
+                )),
+            }
+        }
+    }
+    errs
+}
+
+/// The lines of the summary table: `(order, row, feature, verdict)`; the order is raw text.
+fn table_lines(doc: &str) -> Vec<(String, String, String, String)> {
+    let body = heading_body(doc, "Summary").unwrap_or_default();
+    body.lines()
+        .filter(|l| l.starts_with('|'))
+        .map(|l| {
+            let c: Vec<String> = l
+                .trim_matches('|')
+                .split('|')
+                .map(|x| x.trim().to_string())
+                .collect();
+            c
+        })
+        .filter(|c| c.len() == 4 && c[0] != "Order" && !c[0].starts_with('-'))
+        .map(|c| (c[0].clone(), c[1].clone(), c[2].clone(), c[3].clone()))
+        .collect()
+}
+
+fn section_verdict(doc: &str, id: &str) -> Option<String> {
+    section_body(doc, id).and_then(|b| layout(&b).verdict)
+}
+
+/// AC-09: the summary table has one line per row, the section verdicts, orders 1..=n and a
+/// dependency order; a row with a blocked dependency is blocked and its Needs names it.
+fn check_table(doc: &str, rows: &[Row]) -> Vec<String> {
+    let mut errs = Vec::new();
+    let lines = table_lines(doc);
+    let mut orders: BTreeMap<&str, usize> = BTreeMap::new();
+    for r in rows {
+        let mine: Vec<_> = lines.iter().filter(|l| l.1 == r.id).collect();
+        if mine.len() != 1 {
+            errs.push(format!(
+                "row {}: the summary table has {} lines for it, not one",
+                r.id,
+                mine.len()
+            ));
+            continue;
+        }
+        let (order, _, _, verdict) = mine[0];
+        if let Ok(n) = order.parse::<usize>() {
+            orders.insert(r.id.as_str(), n);
+        }
+        if section_verdict(doc, &r.id).as_deref() != Some(verdict.as_str()) {
+            errs.push(format!(
+                "row {}: the table verdict `{verdict}` differs from the section verdict",
+                r.id
+            ));
+        }
+    }
+    for n in 1..=rows.len() {
+        let count = lines.iter().filter(|l| l.0 == n.to_string()).count();
+        if count != 1 {
+            errs.push(format!("order {n} is used {count} times, not once"));
+        }
+    }
+    for (_, id, _, _) in lines.iter().filter(|l| {
+        l.0.parse::<usize>()
+            .map_or(true, |n| n == 0 || n > rows.len())
+    }) {
+        errs.push(format!(
+            "row {id}: the order is not a number from 1 to {}",
+            rows.len()
+        ));
+    }
+    errs.extend(check_table_dependencies(doc, rows, &orders));
+    errs
+}
+
+fn check_table_dependencies(
+    doc: &str,
+    rows: &[Row],
+    orders: &BTreeMap<&str, usize>,
+) -> Vec<String> {
+    let mut errs = Vec::new();
+    for r in rows {
+        for dep in r
+            .depends_on
+            .iter()
+            .filter(|d| rows.iter().any(|x| &x.id == *d))
+        {
+            let pair = (orders.get(r.id.as_str()), orders.get(dep.as_str()));
+            if let (Some(a), Some(b)) = pair
+                && b >= a
+            {
+                errs.push(format!(
+                    "row {} (order {a}) must come after its dependency {dep} (order {b})",
+                    r.id
+                ));
+            }
+            if section_verdict(doc, dep).as_deref() != Some("blocked") {
+                continue;
+            }
+            let own = section_body(doc, &r.id).unwrap_or_default();
+            if section_verdict(doc, &r.id).as_deref() != Some("blocked") {
+                errs.push(format!(
+                    "row {} depends on blocked row {dep} and is not blocked",
+                    r.id
+                ));
+            } else if !part(&own, "Needs").unwrap_or("").contains(dep.as_str()) {
+                errs.push(format!("row {}: the Needs line does not name {dep}", r.id));
+            }
+        }
+    }
     errs
 }
 
@@ -602,6 +801,14 @@ fn errors_after(id: &str, from: &str, to: &str) -> Vec<String> {
     check_review(&doc, &rows, &spec)
 }
 
+/// Like `errors_after`, but only the layout check: the edit changes a verdict in the section
+/// and not in the summary table, which `check_table` would report.
+fn layout_errors_after(id: &str, from: &str, to: &str) -> Vec<String> {
+    let (rows, spec) = synthetic();
+    let doc = edit(&valid_doc(&rows, &spec), id, from, to);
+    check_layout(&doc, &rows, &spec)
+}
+
 /// A one-row world whose criterion has `n` list items.
 fn one_row(n: usize) -> (Vec<Row>, String) {
     let rows = vec![row("002", "alpha", &["001"], &["AC-01"])];
@@ -636,7 +843,7 @@ fn ac03_change_without_block_fails() {
 fn ac03_change_with_block_passes() {
     let to = format!("**Verdict**: change before running\n\n{BLOCK}");
     assert_eq!(
-        errors_after("002", "**Verdict**: ready\n", &to),
+        layout_errors_after("002", "**Verdict**: ready\n", &to),
         Vec::<String>::new()
     );
 }
@@ -645,7 +852,7 @@ fn ac03_change_with_block_passes() {
 fn ac03_blocked_with_needs_passes() {
     let to = "**Verdict**: blocked\n\n**Needs**: D-21 decided (LLM provider and account)\n";
     assert_eq!(
-        errors_after("002", "**Verdict**: ready\n", to),
+        layout_errors_after("002", "**Verdict**: ready\n", to),
         Vec::<String>::new()
     );
 }
@@ -654,7 +861,7 @@ fn ac03_blocked_with_needs_passes() {
 fn ac03_blocked_not_fit_two_blocks_passes() {
     let to = "**Verdict**: blocked\n\n**Needs**: D-21 decided\n\n```\none\n```\n\n```\ntwo\n```\n";
     let from = "**Verdict**: change before running\n\n```\npart one\n```\n\n```\npart two\n```\n";
-    assert_eq!(errors_after("011", from, to), Vec::<String>::new());
+    assert_eq!(layout_errors_after("011", from, to), Vec::<String>::new());
 }
 
 #[test]
@@ -739,4 +946,172 @@ fn ac04_13_needs_not_ready() {
 fn ac05_section_without_must_not_line_fails() {
     let errs = errors_after("002", "- Must not change other files.", "- Nothing.");
     assert!(has_msg(&errs, &["row 002", "Must not"]), "{errs:?}");
+}
+
+// ---- AC-06, AC-07, AC-09 ----
+
+fn synthetic_errors(f: impl Fn(&str) -> String) -> Vec<String> {
+    let (rows, spec) = synthetic();
+    check_review(&f(&valid_doc(&rows, &spec)), &rows, &spec)
+}
+
+/// Make section `id` blocked (keeping any fenced blocks), in the section and in the table.
+fn block_row(doc: &str, id: &str, was: &str, needs: &str) -> String {
+    let doc = edit(
+        doc,
+        id,
+        &format!("**Verdict**: {was}\n"),
+        &format!("**Verdict**: blocked\n\n**Needs**: {needs}\n"),
+    );
+    let from = format!("| {id} |");
+    let start = doc.find(&from).unwrap();
+    let end = start + doc[start..].find('\n').unwrap();
+    let line = doc[start..end].replace(was, "blocked");
+    format!("{}{line}{}", &doc[..start], &doc[end..])
+}
+
+#[test]
+fn ac06_missing_depends_on_id_fails() {
+    let errs = errors_after("011", "**Depends on**: 002", "**Depends on**: none");
+    assert!(has_msg(&errs, &["011", "002"]), "{errs:?}");
+}
+
+#[test]
+fn ac07_eight_lines_pass() {
+    let (rows, spec) = synthetic();
+    assert_eq!(
+        check_environment(&valid_doc(&rows, &spec)),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn ac07_missing_wasm_runtime_fails() {
+    let errs = synthetic_errors(|d| d.replace("- wasm runtime: no. Source: test\n", ""));
+    assert!(has_msg(&errs, &["wasm runtime"]), "{errs:?}");
+}
+
+#[test]
+fn ac07_missing_source_fails() {
+    let errs =
+        synthetic_errors(|d| d.replace("- wasm runtime: no. Source: test", "- wasm runtime: no."));
+    assert!(has_msg(&errs, &["wasm runtime", "Source"]), "{errs:?}");
+}
+
+#[test]
+fn ac07_need_with_no_item_passes() {
+    let errs = errors_after("002", NO_NEEDS, "Node.js and pnpm; LLVM and clang");
+    assert_eq!(errs, Vec::<String>::new());
+}
+
+#[test]
+fn ac07_need_with_yes_item_fails() {
+    let (rows, spec) = synthetic();
+    let doc = edit(
+        &valid_doc(&rows, &spec),
+        "002",
+        NO_NEEDS,
+        "Node.js and pnpm",
+    )
+    .replace("- Node.js and pnpm: no.", "- Node.js and pnpm: yes.");
+    let errs = check_review(&doc, &rows, &spec);
+    assert!(has_msg(&errs, &["002", "Node.js and pnpm"]), "{errs:?}");
+}
+
+#[test]
+fn ac07_none_passes() {
+    let (rows, spec) = synthetic();
+    assert!(valid_doc(&rows, &spec).contains(NO_NEEDS));
+    assert_eq!(
+        check_environment(&valid_doc(&rows, &spec)),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn ac07_unknown_need_name_fails() {
+    let errs = errors_after("017", NO_NEEDS, "wasmtime");
+    assert!(has_msg(&errs, &["017", "wasmtime"]), "{errs:?}");
+}
+
+#[test]
+fn ac09_valid_table_passes() {
+    let (rows, spec) = synthetic();
+    assert_eq!(
+        check_table(&valid_doc(&rows, &spec), &rows),
+        Vec::<String>::new()
+    );
+    let doc = block_row(
+        &valid_doc(&rows, &spec),
+        "011",
+        "change before running",
+        "D-99 decided",
+    );
+    let doc = block_row(&doc, "017", "ready", "011 merged");
+    assert_eq!(check_review(&doc, &rows, &spec), Vec::<String>::new());
+}
+
+#[test]
+fn ac09_dependency_later_order_fails() {
+    let errs = synthetic_errors(|d| {
+        d.replace("| 1 | 002 |", "| 9 | 002 |")
+            .replace("| 3 | 017 |", "| 1 | 017 |")
+            .replace("| 9 | 002 |", "| 3 | 002 |")
+    });
+    assert!(
+        has_msg(&errs, &["011", "002"]) || has_msg(&errs, &["002", "017"]),
+        "{errs:?}"
+    );
+    let errs = synthetic_errors(|d| {
+        d.replace("| 2 | 011 |", "| 7 | 011 |")
+            .replace("| 3 | 017 |", "| 2 | 017 |")
+            .replace("| 7 | 011 |", "| 3 | 011 |")
+    });
+    assert!(has_msg(&errs, &["017", "011"]), "{errs:?}");
+}
+
+#[test]
+fn ac09_verdict_differs_fails() {
+    let errs =
+        synthetic_errors(|d| d.replace("| 017 | gamma | ready |", "| 017 | gamma | blocked |"));
+    assert!(has_msg(&errs, &["017", "differs"]), "{errs:?}");
+}
+
+#[test]
+fn ac09_repeated_order_fails() {
+    let errs = synthetic_errors(|d| d.replace("| 3 | 017 |", "| 2 | 017 |"));
+    assert!(has_msg(&errs, &["order 2"]), "{errs:?}");
+}
+
+#[test]
+fn ac09_missing_row_fails() {
+    let errs = synthetic_errors(|d| d.replace("| 3 | 017 | gamma | ready |\n", ""));
+    assert!(has_msg(&errs, &["017", "summary table"]), "{errs:?}");
+}
+
+#[test]
+fn ac09_blocked_dependency_ready_row_fails() {
+    let (rows, spec) = synthetic();
+    let doc = block_row(
+        &valid_doc(&rows, &spec),
+        "011",
+        "change before running",
+        "D-99 decided",
+    );
+    let errs = check_review(&doc, &rows, &spec);
+    assert!(has_msg(&errs, &["017", "011", "not blocked"]), "{errs:?}");
+}
+
+#[test]
+fn ac09_needs_without_dependency_id_fails() {
+    let (rows, spec) = synthetic();
+    let doc = block_row(
+        &valid_doc(&rows, &spec),
+        "011",
+        "change before running",
+        "D-99 decided",
+    );
+    let doc = block_row(&doc, "017", "ready", "D-98 decided");
+    let errs = check_review(&doc, &rows, &spec);
+    assert!(has_msg(&errs, &["017", "Needs", "011"]), "{errs:?}");
 }
