@@ -389,7 +389,7 @@ depends_on: [011a]
 **Environment needs**: Node.js and pnpm
 **Already on main**: There is no `app` crate and no `ide/` folder. WebKitGTK is missing in the sandbox (`pkg-config --exists webkit2gtk-4.1` fails), so the Tauri build cannot run here; the Dev Container installs `libwebkit2gtk-4.1-dev`.
 **Verdict**: blocked
-**Needs**: 022, 023 and Node.js and pnpm
+**Needs**: 022, 023, Node.js and pnpm, a build environment with WebKitGTK (`libwebkit2gtk-4.1-dev`, as the Dev Container installs it)
 
 ## 025 svg-editor-editing
 
@@ -415,9 +415,9 @@ depends_on: [011a]
 - Must not call a live provider in a test: the tests use a recorded reply.
 **Depends on**: 014 and 025 (none merged). 025 is blocked; 014 is not blocked. No open decision. Node.js and pnpm, which a person must provide.
 **Environment needs**: Node.js and pnpm
-**Already on main**: There is no `app` crate, no `ide/` folder and no `propose` or `accept` command in `crates/cli/src`. `crates/agent/src/lib.rs` is a stub.
+**Already on main**: There is no `app` crate, no `ide/` folder and no `propose` or `accept` command in `crates/cli/src`. `crates/agent/src/lib.rs` is a stub. WebKitGTK is missing in the sandbox (`pkg-config --exists webkit2gtk-4.1` fails); the Dev Container installs `libwebkit2gtk-4.1-dev`.
 **Verdict**: blocked
-**Needs**: 025 (014 is not blocked) and Node.js and pnpm
+**Needs**: 025 (014 is not blocked), Node.js and pnpm, a build environment with WebKitGTK (`libwebkit2gtk-4.1-dev`, as the Dev Container installs it)
 
 ## 027 ide-compile-verify-evidence
 
@@ -429,9 +429,9 @@ depends_on: [011a]
 - Must not change the check logic of row 011 or the manifest of row 012.
 **Depends on**: 012 and 025 (none merged). Both are blocked. No open decision. Node.js and pnpm, which a person must provide.
 **Environment needs**: Node.js and pnpm
-**Already on main**: There is no `app` crate, no `ide/` folder and no `generate-tests`, `compile`, `verify` or `evidence` command in `crates/cli/src`.
+**Already on main**: There is no `app` crate, no `ide/` folder and no `generate-tests`, `compile`, `verify` or `evidence` command in `crates/cli/src`. WebKitGTK is missing in the sandbox (`pkg-config --exists webkit2gtk-4.1` fails); the Dev Container installs `libwebkit2gtk-4.1-dev`.
 **Verdict**: blocked
-**Needs**: 012, 025 and Node.js and pnpm
+**Needs**: 012, 025, Node.js and pnpm, a build environment with WebKitGTK (`libwebkit2gtk-4.1-dev`, as the Dev Container installs it)
 
 ## 028 ide-e2e
 
@@ -443,9 +443,9 @@ depends_on: [011a]
 - Must not change the app commands of rows 024, 026 and 027.
 **Depends on**: 026 and 027 (none merged). Both are blocked. No open decision. Node.js and pnpm, a display for a desktop or browser test, and browser downloads beyond github.com and index.crates.io, which a person must provide.
 **Environment needs**: Node.js and pnpm; display for a desktop or browser test; network beyond github.com and index.crates.io
-**Already on main**: There is no `ide/` folder and no Playwright setup. The sandbox has no `/tmp/.X11-unix` and no `Xvfb`, and no Node.js or pnpm.
+**Already on main**: There is no `ide/` folder and no Playwright setup. The sandbox has no `/tmp/.X11-unix` and no `Xvfb`, and no Node.js or pnpm. WebKitGTK is missing in the sandbox (`pkg-config --exists webkit2gtk-4.1` fails); the Dev Container installs `libwebkit2gtk-4.1-dev`.
 **Verdict**: blocked
-**Needs**: 026, 027, a display, browser downloads
+**Needs**: 026, 027, Node.js and pnpm, a build environment with WebKitGTK (`libwebkit2gtk-4.1-dev`, as the Dev Container installs it), a display, browser downloads
 
 ## 029 release-acceptance
 
