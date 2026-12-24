@@ -121,3 +121,144 @@ lib_find_tool() {
 lib_is_tty() {
     [ -t 0 ] || [ "${ALG_SCRIPTS_ASSUME_TTY:-}" = 1 ]
 }
+
+# ---- Prerequisite checks. Each prints one line, keeps its result in a have_* variable
+# (1 found, 0 not) and adds the name of what is missing to lib_missing. ----
+lib_missing=
+lib_missing_count=0
+
+# lib_add_missing <name>
+lib_add_missing() {
+    lib_missing="${lib_missing:+$lib_missing, }$1"
+    lib_missing_count=$((lib_missing_count + 1))
+}
+
+# lib_missing_summary: prints `<n> missing: <names>`.
+lib_missing_summary() {
+    echo "$lib_missing_count missing: $lib_missing"
+}
+
+lib_check_git() {
+    have_git=0
+    if lib_find_tool git >/dev/null; then
+        have_git=1
+        echo "ok: git"
+        return 0
+    fi
+    lib_add_missing git
+    if [ "$lib_uname_s" = Darwin ]; then
+        echo "missing: git: run xcode-select --install"
+    else
+        echo "missing: git: install the package git with your system's package manager (needs administrator rights)"
+    fi
+}
+
+lib_check_cc() {
+    have_cc=0
+    if lib_find_tool cc >/dev/null; then
+        have_cc=1
+        echo "ok: cc"
+        return 0
+    fi
+    lib_add_missing cc
+    if [ "$lib_uname_s" = Darwin ]; then
+        echo "missing: cc: run xcode-select --install"
+    else
+        echo "missing: cc: install build-essential (Debian, Ubuntu) or gcc with your system's package manager (needs administrator rights)"
+    fi
+}
+
+lib_check_curl() {
+    have_curl=0
+    if lib_find_tool curl >/dev/null; then
+        have_curl=1
+        echo "ok: curl"
+        return 0
+    fi
+    lib_add_missing curl
+    echo "missing: curl: install the package curl with your system's package manager (needs administrator rights)"
+}
+
+lib_check_rustup() {
+    have_rustup=0
+    if lib_find_tool rustup >/dev/null; then
+        have_rustup=1
+        echo "ok: rustup"
+        return 0
+    fi
+    lib_add_missing rustup
+    echo "missing: rustup: run scripts/setup, or see https://rustup.rs"
+}
+
+# lib_check_toolchain <version> <components, space separated>: needs lib_check_rustup first.
+# Only `rustup` is called: the cargo and rustc proxies may download a toolchain.
+lib_check_toolchain() {
+    have_toolchain=0
+    if [ "$have_rustup" != 1 ]; then
+        lib_add_missing "toolchain $1"
+        echo "missing: toolchain $1: needs rustup"
+        return 0
+    fi
+    if ! rustup toolchain list 2>/dev/null | grep -Eq "^$1([- ]|\$)"; then
+        lib_add_missing "toolchain $1"
+        echo "missing: toolchain $1: run scripts/setup"
+        return 0
+    fi
+    lib_installed=$(rustup component list --installed --toolchain "$1" 2>/dev/null)
+    lib_shown=
+    lib_ok=1
+    for lib_c in $2; do
+        lib_shown="${lib_shown:+$lib_shown, }$lib_c"
+        if ! printf '%s\n' "$lib_installed" | grep -Eq "^$lib_c(-|\$)"; then
+            lib_ok=0
+            lib_add_missing "toolchain $1 component $lib_c"
+            echo "missing: toolchain $1 component $lib_c: run scripts/setup"
+        fi
+    done
+    if [ "$lib_ok" = 1 ]; then
+        have_toolchain=1
+        echo "ok: toolchain $1 ($lib_shown)"
+    fi
+}
+
+# lib_check_cargo_deny <version>: needs lib_check_rustup first.
+lib_check_cargo_deny() {
+    have_cargo_deny=0
+    if [ "$have_rustup" != 1 ]; then
+        lib_add_missing "cargo-deny $1"
+        echo "missing: cargo-deny $1: needs rustup"
+        return 0
+    fi
+    lib_found=
+    if lib_find_tool cargo-deny >/dev/null; then
+        lib_found=$(cargo-deny --version 2>/dev/null | sed -n 's/^cargo-deny \([0-9][0-9.]*\).*$/\1/p' | head -n 1)
+    fi
+    if [ -z "$lib_found" ]; then
+        lib_add_missing "cargo-deny $1"
+        echo "missing: cargo-deny $1: run scripts/setup"
+    elif [ "$lib_found" != "$1" ]; then
+        lib_add_missing "cargo-deny $1"
+        echo "wrong version: cargo-deny $lib_found, needs $1: run scripts/setup"
+    else
+        have_cargo_deny=1
+        echo "ok: cargo-deny $1"
+    fi
+}
+
+# lib_check_container_engine <required: 1 or 0>: have_engine is docker, podman or empty.
+lib_check_container_engine() {
+    have_engine=
+    for lib_e in docker podman; do
+        if lib_find_tool "$lib_e" >/dev/null; then
+            have_engine=$lib_e
+            echo "ok: container engine $lib_e"
+            return 0
+        fi
+    done
+    if [ "$1" = 1 ]; then
+        lib_add_missing "container engine"
+        echo "missing: container engine: install Docker (https://docs.docker.com/get-docker/) or Podman (https://podman.io)"
+    else
+        echo "skipped: container engine: only needed for the Dev Container (run scripts/doctor --devcontainer)"
+    fi
+}
