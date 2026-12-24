@@ -6,7 +6,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread;
 use std::time::Duration;
 
-use common::{ScriptEnv, lock_spawns, lock_writes, spawn_command};
+use common::{ScriptEnv, lock_spawns, lock_writes};
 
 /// The three tests share one process-wide lock; a waiting writer also stops new readers, so
 /// they run one at a time.
@@ -26,31 +26,33 @@ fn spawn_waits_for_write() {
     let guard = lock_writes();
     let (tx, rx) = mpsc::channel();
     let t = thread::spawn(move || {
-        let mut child = spawn_command(Command::new("true").stdin(std::process::Stdio::null()));
-        child.wait().unwrap();
-        tx.send(()).unwrap();
+        let out = common::run_command(&mut Command::new("true"));
+        tx.send(out.status).unwrap();
     });
     assert!(
         rx.recv_timeout(BLOCKED).is_err(),
         "spawn ran during a write"
     );
     drop(guard);
-    rx.recv_timeout(RELEASED).expect("spawn never ran");
+    let status = rx.recv_timeout(RELEASED).expect("spawn never ran");
+    assert!(status.success(), "run_command true did not exit 0");
     t.join().unwrap();
 }
 
-/// AC-02 (b): two spawn guards are held at once.
+/// AC-02 (b): a child start runs while another spawn guard is held.
 #[test]
 fn spawns_share_the_lock() {
     let _serial = serial();
     let first = lock_spawns();
     let (tx, rx) = mpsc::channel();
     let t = thread::spawn(move || {
-        let _second = lock_spawns();
-        tx.send(()).unwrap();
+        let out = common::run_command(&mut Command::new("true"));
+        tx.send(out.status).unwrap();
     });
-    rx.recv_timeout(RELEASED)
-        .expect("second spawn guard blocked");
+    let status = rx
+        .recv_timeout(RELEASED)
+        .expect("children must not block each other: run_command blocked");
+    assert!(status.success(), "run_command true did not exit 0");
     t.join().unwrap();
     drop(first);
 }
