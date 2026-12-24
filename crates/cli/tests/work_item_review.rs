@@ -162,8 +162,191 @@ fn check_sections(doc: &str, rows: &[Row]) -> Vec<String> {
     errs
 }
 
-fn check_review(doc: &str, rows: &[Row], _spec: &str) -> Vec<String> {
-    check_sections(doc, rows)
+const PARTS: [&str; 6] = [
+    "Size",
+    "Must not",
+    "Depends on",
+    "Environment needs",
+    "Already on main",
+    "Verdict",
+];
+
+/// The labelled parts of a section body, read line by line outside fenced blocks.
+struct Layout {
+    /// Labels in the order they appear (`Needs` included).
+    labels: Vec<String>,
+    /// The text of the `**Verdict**:` line after the label.
+    verdict: Option<String>,
+    /// Non-blank lines after the verdict line that are outside fenced blocks, without `**Needs**:`.
+    stray: Vec<String>,
+    /// `**Needs**:` lines after the verdict line.
+    needs: usize,
+    /// Fenced blocks after the verdict line.
+    blocks: usize,
+    /// A fenced block that is never closed.
+    open_fence: bool,
+}
+
+fn layout(body: &str) -> Layout {
+    let mut l = Layout {
+        labels: Vec::new(),
+        verdict: None,
+        stray: Vec::new(),
+        needs: 0,
+        blocks: 0,
+        open_fence: false,
+    };
+    for line in body.lines() {
+        if line.starts_with("```") {
+            if l.verdict.is_some() && !l.open_fence {
+                l.blocks += 1;
+            }
+            l.open_fence = !l.open_fence;
+            continue;
+        }
+        if l.open_fence {
+            continue;
+        }
+        let label = line
+            .strip_prefix("**")
+            .and_then(|r| r.split_once("**:"))
+            .map(|(name, rest)| (name, rest.trim()));
+        match label {
+            Some(("Verdict", v)) if l.verdict.is_none() => {
+                l.labels.push("Verdict".into());
+                l.verdict = Some(v.to_string());
+            }
+            Some(("Needs", _)) if l.verdict.is_some() => l.needs += 1,
+            Some((name, _)) => l.labels.push(name.to_string()),
+            None if l.verdict.is_some() && !line.trim().is_empty() => l.stray.push(line.into()),
+            None => {}
+        }
+    }
+    l
+}
+
+fn verdict_tail_errors(id: &str, l: &Layout, verdict: &str, must_have_block: bool) -> Vec<String> {
+    let mut errs = Vec::new();
+    let mut add = |m: &str| errs.push(format!("row {id}: {m}"));
+    if l.open_fence {
+        add("a fenced block after the verdict is not closed");
+    }
+    if !l.stray.is_empty() {
+        add("text other than fenced blocks and `**Needs**:` after the verdict");
+    }
+    match verdict {
+        "ready" if l.blocks > 0 || l.needs > 0 => add("verdict ready has text after it"),
+        "change before running" if l.blocks == 0 => {
+            add("change before running has no fenced block")
+        }
+        "change before running" if l.needs > 0 => add("change before running has a Needs line"),
+        "blocked" if l.needs != 1 => add("blocked needs exactly one `**Needs**:` line"),
+        "blocked" if must_have_block && l.blocks == 0 => {
+            add("blocked and does not fit: no fenced block with replacement text")
+        }
+        _ => {}
+    }
+    errs
+}
+
+/// AC-03: the six parts once each in order, the verdict value and what follows it.
+fn check_layout(doc: &str, rows: &[Row], spec: &str) -> Vec<String> {
+    let mut errs = Vec::new();
+    for (id, _, body) in sections(doc) {
+        let l = layout(&body);
+        let parts: Vec<&str> = l.labels.iter().map(String::as_str).collect();
+        if parts != PARTS {
+            errs.push(format!(
+                "row {id}: the parts are {parts:?}, not {PARTS:?} in this order with the verdict last"
+            ));
+            continue;
+        }
+        let verdict = l.verdict.clone().unwrap_or_default();
+        if !["ready", "change before running", "blocked"].contains(&verdict.as_str()) {
+            errs.push(format!(
+                "row {id}: verdict `{verdict}` is not one of the three"
+            ));
+            continue;
+        }
+        let no_fit = rows
+            .iter()
+            .find(|r| r.id == id)
+            .is_some_and(|r| size_count(spec, &r.acs) > MAX_CRITERIA);
+        errs.extend(verdict_tail_errors(&id, &l, &verdict, no_fit));
+    }
+    errs
+}
+
+/// AC-04: the written count, the fits word, and what a row that does not fit needs.
+fn check_size(doc: &str, rows: &[Row], spec: &str) -> Vec<String> {
+    let mut errs = Vec::new();
+    for (id, _, body) in sections(doc) {
+        let (Some(row), Some(size)) = (rows.iter().find(|r| r.id == id), part(&body, "Size"))
+        else {
+            continue;
+        };
+        let computed = size_count(spec, &row.acs);
+        let written = size.split_once(", ").and_then(|(n, rest)| {
+            let n = n.parse::<usize>().ok()?;
+            let word = if rest.starts_with("does not fit") {
+                false
+            } else if rest.starts_with("fits") {
+                true
+            } else {
+                return None;
+            };
+            Some((n, word))
+        });
+        let Some((n, fits)) = written else {
+            errs.push(format!(
+                "row {id}: Size must start `<n>, fits` or `<n>, does not fit`"
+            ));
+            continue;
+        };
+        if n != computed {
+            errs.push(format!(
+                "row {id}: Size is written {n}, computed {computed}"
+            ));
+        }
+        if fits != (n <= MAX_CRITERIA) {
+            let why = if fits {
+                "is more than"
+            } else {
+                "is not more than"
+            };
+            errs.push(format!(
+                "row {id}: Size {n} {why} {MAX_CRITERIA}, so the fits word is wrong"
+            ));
+        }
+        if !fits || computed > MAX_CRITERIA {
+            let l = layout(&body);
+            if l.verdict.as_deref() == Some("ready") || l.blocks < 2 {
+                errs.push(format!(
+                    "row {id}: does not fit, so the verdict is not ready and at least two fenced blocks follow it"
+                ));
+            }
+        }
+    }
+    errs
+}
+
+/// AC-05: at least one `- Must not ` line in the Must not part.
+fn check_must_not(doc: &str) -> Vec<String> {
+    sections(doc)
+        .into_iter()
+        .filter(|(_, _, body)| {
+            !part(body, "Must not").is_some_and(|p| p.lines().any(|l| l.starts_with("- Must not ")))
+        })
+        .map(|(id, _, _)| format!("row {id}: the Must not part has no line starting `- Must not `"))
+        .collect()
+}
+
+fn check_review(doc: &str, rows: &[Row], spec: &str) -> Vec<String> {
+    let mut errs = check_sections(doc, rows);
+    errs.extend(check_layout(doc, rows, spec));
+    errs.extend(check_size(doc, rows, spec));
+    errs.extend(check_must_not(doc));
+    errs
 }
 
 /// Rows in order: dependencies first, ties by id.
@@ -393,4 +576,167 @@ fn part_reads_the_text_after_a_label() {
     assert_eq!(part(body, "Must not"), Some("- Must not x."));
     assert_eq!(part(body, "Verdict"), Some("ready"));
     assert_eq!(part(body, "Needs"), None);
+}
+
+/// Replace `from` by `to` inside the section of row `id` only.
+fn edit(doc: &str, id: &str, from: &str, to: &str) -> String {
+    let start = doc.find(&format!("## {id} ")).unwrap();
+    let end = doc[start + 3..]
+        .find("\n## ")
+        .map_or(doc.len(), |e| start + 3 + e + 1);
+    let slice = &doc[start..end];
+    assert!(slice.contains(from), "{from:?} not in section {id}");
+    format!(
+        "{}{}{}",
+        &doc[..start],
+        slice.replacen(from, to, 1),
+        &doc[end..]
+    )
+}
+
+const BLOCK: &str = "```\ntext\n```\n";
+
+fn errors_after(id: &str, from: &str, to: &str) -> Vec<String> {
+    let (rows, spec) = synthetic();
+    let doc = edit(&valid_doc(&rows, &spec), id, from, to);
+    check_review(&doc, &rows, &spec)
+}
+
+/// A one-row world whose criterion has `n` list items.
+fn one_row(n: usize) -> (Vec<Row>, String) {
+    let rows = vec![row("002", "alpha", &["001"], &["AC-01"])];
+    let mut spec = String::from("# Spec\n\n- **AC-01** x\n");
+    for i in 0..n {
+        spec.push_str(&format!("  - item {i}\n"));
+    }
+    (rows, spec)
+}
+
+#[test]
+fn ac03_ready_then_block_fails() {
+    let errs = errors_after(
+        "002",
+        "**Verdict**: ready\n",
+        &format!("**Verdict**: ready\n\n{BLOCK}"),
+    );
+    assert!(has_msg(&errs, &["row 002"]), "{errs:?}");
+}
+
+#[test]
+fn ac03_change_without_block_fails() {
+    let errs = errors_after(
+        "002",
+        "**Verdict**: ready\n",
+        "**Verdict**: change before running\n",
+    );
+    assert!(has_msg(&errs, &["row 002", "no fenced block"]), "{errs:?}");
+}
+
+#[test]
+fn ac03_change_with_block_passes() {
+    let to = format!("**Verdict**: change before running\n\n{BLOCK}");
+    assert_eq!(
+        errors_after("002", "**Verdict**: ready\n", &to),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn ac03_blocked_with_needs_passes() {
+    let to = "**Verdict**: blocked\n\n**Needs**: D-21 decided (LLM provider and account)\n";
+    assert_eq!(
+        errors_after("002", "**Verdict**: ready\n", to),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn ac03_blocked_not_fit_two_blocks_passes() {
+    let to = "**Verdict**: blocked\n\n**Needs**: D-21 decided\n\n```\none\n```\n\n```\ntwo\n```\n";
+    let from = "**Verdict**: change before running\n\n```\npart one\n```\n\n```\npart two\n```\n";
+    assert_eq!(errors_after("011", from, to), Vec::<String>::new());
+}
+
+#[test]
+fn ac03_blocked_not_fit_no_block_fails() {
+    let to = "**Verdict**: blocked\n\n**Needs**: D-21 decided\n";
+    let from = "**Verdict**: change before running\n\n```\npart one\n```\n\n```\npart two\n```\n";
+    let errs = errors_after("011", from, to);
+    assert!(has_msg(&errs, &["row 011", "no fenced block"]), "{errs:?}");
+}
+
+#[test]
+fn ac03_blocked_without_needs_fails() {
+    let errs = errors_after("002", "**Verdict**: ready\n", "**Verdict**: blocked\n");
+    assert!(has_msg(&errs, &["row 002", "Needs"]), "{errs:?}");
+}
+
+#[test]
+fn ac03_bad_verdict_value_fails() {
+    for bad in ["Ready", "ready with changes"] {
+        let errs = errors_after(
+            "002",
+            "**Verdict**: ready\n",
+            &format!("**Verdict**: {bad}\n"),
+        );
+        assert!(has_msg(&errs, &["row 002", bad]), "{bad}: {errs:?}");
+    }
+}
+
+#[test]
+fn ac03_part_after_verdict_fails() {
+    let to = "**Verdict**: ready\n\n**Environment needs**: none\n";
+    let errs = errors_after("002", "**Verdict**: ready\n", to);
+    assert!(has_msg(&errs, &["row 002"]), "{errs:?}");
+}
+
+#[test]
+fn ac04_wrong_count_names_both() {
+    let errs = errors_after("002", "**Size**: 1, fits.", "**Size**: 9, fits.");
+    assert!(
+        has_msg(&errs, &["row 002", "written 9", "computed 1"]),
+        "{errs:?}"
+    );
+}
+
+#[test]
+fn ac04_21_fits_fails() {
+    let errs = errors_after("011", "13, does not fit.", "13, fits.");
+    assert!(has_msg(&errs, &["row 011", "more than 12"]), "{errs:?}");
+}
+
+#[test]
+fn ac04_12_fits_passes() {
+    let (rows, spec) = one_row(12);
+    let doc = valid_doc(&rows, &spec);
+    assert!(doc.contains("**Size**: 12, fits."));
+    assert_eq!(check_review(&doc, &rows, &spec), Vec::<String>::new());
+}
+
+#[test]
+fn ac04_13_needs_not_ready() {
+    let (rows, spec) = one_row(13);
+    let doc = valid_doc(&rows, &spec);
+    assert!(doc.contains("**Size**: 13, does not fit."));
+    assert_eq!(check_review(&doc, &rows, &spec), Vec::<String>::new());
+    let ready = edit(
+        &doc,
+        "002",
+        &doc[doc.find("**Verdict**").unwrap()..],
+        "**Verdict**: ready\n",
+    );
+    let errs = check_review(&ready, &rows, &spec);
+    assert!(has_msg(&errs, &["row 002", "not ready"]), "{errs:?}");
+    let one_block = edit(&doc, "002", "```\npart two\n```\n", "");
+    let errs = check_review(&one_block, &rows, &spec);
+    assert!(
+        has_msg(&errs, &["row 002", "two fenced blocks"]),
+        "{errs:?}"
+    );
+}
+
+#[test]
+fn ac05_section_without_must_not_line_fails() {
+    let errs = errors_after("002", "- Must not change other files.", "- Nothing.");
+    assert!(has_msg(&errs, &["row 002", "Must not"]), "{errs:?}");
 }
