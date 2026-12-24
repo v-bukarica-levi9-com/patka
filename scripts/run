@@ -1,0 +1,6 @@
+#!/bin/sh
+# Build alg and run it. No options of its own: every argument goes to alg.
+. "${0%/*}/lib.sh"
+lib_init run
+cd "$lib_root" || exit 1
+exec cargo run --locked --quiet -p cli -- "$@"
