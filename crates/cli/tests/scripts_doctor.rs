@@ -226,6 +226,10 @@ enum Break {
     Channel(&'static str),
     RemoveToolchainFile,
     RemoveDenyLine,
+    /// A valid `channel` line followed by `channel = "x; rm"`.
+    DuplicateChannel,
+    /// A valid `ARG CARGO_DENY_VERSION=` line followed by one with `x; rm`.
+    DuplicateDenyLine,
 }
 
 struct BadVersionRow {
@@ -275,6 +279,30 @@ fn ac12_bad_version_table() {
             brk: Break::RemoveDenyLine,
             stderr: "check: cannot read the cargo-deny version from .devcontainer/Dockerfile\n",
         },
+        BadVersionRow {
+            script: "doctor",
+            args: &[],
+            brk: Break::DuplicateChannel,
+            stderr: "doctor: cannot read the toolchain version from rust-toolchain.toml\n",
+        },
+        BadVersionRow {
+            script: "setup",
+            args: &["--yes"],
+            brk: Break::DuplicateChannel,
+            stderr: "setup: cannot read the toolchain version from rust-toolchain.toml\n",
+        },
+        BadVersionRow {
+            script: "doctor",
+            args: &[],
+            brk: Break::DuplicateDenyLine,
+            stderr: "doctor: cannot read the cargo-deny version from .devcontainer/Dockerfile\n",
+        },
+        BadVersionRow {
+            script: "check",
+            args: &[],
+            brk: Break::DuplicateDenyLine,
+            stderr: "check: cannot read the cargo-deny version from .devcontainer/Dockerfile\n",
+        },
     ];
     for shell in SHELLS {
         for r in &rows {
@@ -291,6 +319,20 @@ fn ac12_bad_version_table() {
                 Break::RemoveToolchainFile => te.remove_repo_file("rust-toolchain.toml"),
                 Break::RemoveDenyLine => {
                     te.write_repo_file(".devcontainer/Dockerfile", "FROM scratch\n")
+                }
+                Break::DuplicateChannel => {
+                    let (chan, _) = pinned();
+                    te.write_repo_file(
+                        "rust-toolchain.toml",
+                        &format!("[toolchain]\nchannel = \"{chan}\"\nchannel = \"x; rm\"\ncomponents = [\"rustfmt\"]\n"),
+                    )
+                }
+                Break::DuplicateDenyLine => {
+                    let (_, deny) = pinned();
+                    te.write_repo_file(
+                        ".devcontainer/Dockerfile",
+                        &format!("FROM scratch\nARG CARGO_DENY_VERSION={deny}\nARG CARGO_DENY_VERSION=x; rm\n"),
+                    )
                 }
             }
             let out = te.run_script(shell, r.script, r.args, None, &[]);
