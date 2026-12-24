@@ -259,6 +259,16 @@ The 30 work items, in build order. The detailed plan files are under `.factory9/
 
 ## Run it locally
 
+The scripts support macOS ARM64 and Linux ARM64. `doctor` checks what is installed, `setup` asks and then installs the
+Rust part, `run` runs alg, and `check` runs the gates.
+
+```sh
+scripts/doctor
+scripts/setup
+scripts/run --version
+scripts/check
+```
+
 The versions are pinned in files you can read:
 
 - the Rust version (`1.100.1`) in `rust-toolchain.toml`;
