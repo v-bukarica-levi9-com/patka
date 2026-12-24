@@ -254,10 +254,18 @@ fn ac18_gate_order_examples() {
         "cargo clippy --all-targets --locked -- -D warnings",
         "cargo deny check",
     ]);
-    assert!(
-        gate_order_ok(&swapped)
-            .unwrap_err()
-            .contains("out of order")
+    assert_eq!(
+        gate_order_ok(&swapped),
+        Err("gate out of order: cargo test --locked".to_string())
+    );
+    let no_deny = numbered(&[
+        "cargo fmt --check",
+        "cargo clippy --all-targets --locked -- -D warnings",
+        "cargo test --locked",
+    ]);
+    assert_eq!(
+        gate_order_ok(&no_deny),
+        Err("gate missing: cargo deny check".to_string())
     );
     let unlocked = numbered(&[
         "cargo fmt --check",
@@ -265,7 +273,10 @@ fn ac18_gate_order_examples() {
         "cargo test --locked",
         "cargo deny check",
     ]);
-    assert!(gate_order_ok(&unlocked).unwrap_err().contains("missing"));
+    assert_eq!(
+        gate_order_ok(&unlocked),
+        Err("gate missing: cargo clippy --all-targets --locked -- -D warnings".to_string())
+    );
 }
 
 #[test]

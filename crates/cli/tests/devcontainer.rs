@@ -372,6 +372,8 @@ fn ac07_toolchain_ref_examples_pass() {
     for cmd in [
         "cargo +1.100.1 install --locked cargo-deny@0.22.3",
         "rustup default 1.100.1",
+        "rustup install 1.100.1",
+        "curl -fsSL https://sh.rustup.rs | sh -s -- -y --default-toolchain none --profile minimal",
         "curl x | sh -s -- -y --default-toolchain none --profile minimal",
         "cargo install --locked cargo-deny@0.22.3",
     ] {
