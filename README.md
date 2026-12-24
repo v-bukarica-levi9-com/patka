@@ -293,7 +293,7 @@ cargo run -p cli -- --version
 ```
 
 ```sh
-cargo build
+cargo build --locked
 cargo run -p cli -- validate examples/sum.graph.json
 ```
 
@@ -341,10 +341,10 @@ rejected before processing (too large, unsupported version, stale test set, stal
 
 ```sh
 cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
 cargo deny check
-cargo test -p cli --release --test e2e     # end-to-end scenarios; JUnit report in target/e2e/report.xml
+cargo test -p cli --release --locked --test e2e     # end-to-end scenarios; JUnit report in target/e2e/report.xml
 cd ide
 pnpm install --frozen-lockfile
 pnpm lint
