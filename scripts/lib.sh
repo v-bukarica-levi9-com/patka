@@ -59,6 +59,9 @@ lib_unknown_option() {
     exit 2
 }
 
+lib_nl='
+'
+
 lib_version_error() {
     echo "$lib_script: cannot read the $1 version from $2" >&2
     exit 1
@@ -84,6 +87,9 @@ lib_cargo_deny_version() {
 
 # lib_check_version <value> <what> <file>: only X.Y.Z (one line) is accepted.
 lib_check_version() {
+    case "$1" in
+    *"$lib_nl"*) lib_version_error "$2" "$3" ;;
+    esac
     if printf '%s\n' "$1" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
         return 0
     fi
