@@ -1,0 +1,3 @@
+# Send only what the Dockerfile copies (kept in step by crates/cli/tests/devcontainer.rs).
+*
+!rust-toolchain.toml
