@@ -752,11 +752,9 @@ fn nfr01_no_bash_only_syntax() {
 fn nfr03_git_modes() {
     use std::os::unix::fs::PermissionsExt;
     let root = common::workspace_root();
-    let out = std::process::Command::new("git")
-        .args(["ls-files", "-s", "scripts/"])
-        .current_dir(&root)
-        .output()
-        .unwrap();
+    let mut cmd = std::process::Command::new("git");
+    cmd.args(["ls-files", "-s", "scripts/"]).current_dir(&root);
+    let out = common::run_command(&mut cmd);
     let listing = text(&out.stdout);
     for (name, want) in [
         ("doctor", "100755"),
@@ -855,4 +853,26 @@ fn thr03_no_eval_scan() {
             assert!(!words(l).contains(&"eval"), "scripts/{name}:{}: {l}", i + 1);
         }
     }
+}
+
+/// AC-03: a freshly written fake tool is exec'd by a script while other threads write and
+/// spawn; no run fails with `Text file busy`.
+#[test]
+fn fake_tool_exec_under_parallel_spawns() {
+    std::thread::scope(|scope| {
+        for t in 0..8 {
+            scope.spawn(move || {
+                let te = ScriptEnv::new();
+                te.write_repo_file("scripts/probe-run", "exec probe\n");
+                for r in 0..50 {
+                    te.fake_tool("probe", &[], (&format!("{r}\n"), 0));
+                    let out = te.run_script(Shell::Dash, "probe-run", &[], None, &[]);
+                    let (so, se) = (text(&out.stdout), text(&out.stderr));
+                    assert!(out.status.success(), "thread {t} round {r}: {se}");
+                    assert_eq!(so.trim(), r.to_string(), "thread {t} round {r}: {se}");
+                    assert!(!se.contains("Text file busy"), "thread {t} round {r}: {se}");
+                }
+            });
+        }
+    });
 }
