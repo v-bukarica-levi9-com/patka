@@ -7,9 +7,10 @@ mod common;
 use std::collections::BTreeSet;
 use toml::Table;
 
-/// The licence allowlist of A-08.
-const ALLOWED_LICENSES: [&str; 8] = [
+/// The licence allowlist of A-08, plus MIT-0 (borrow-or-share, a dependency of jsonschema in model).
+const ALLOWED_LICENSES: [&str; 9] = [
     "MIT",
+    "MIT-0",
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",
     "BSD-2-Clause",
@@ -136,7 +137,7 @@ version = 2
 yanked = "deny"
 ignore = []
 [licenses]
-allow = ["MIT","Apache-2.0","Apache-2.0 WITH LLVM-exception","BSD-2-Clause","BSD-3-Clause","ISC","Unicode-3.0","Zlib"]
+allow = ["MIT","MIT-0","Apache-2.0","Apache-2.0 WITH LLVM-exception","BSD-2-Clause","BSD-3-Clause","ISC","Unicode-3.0","Zlib"]
 [bans]
 multiple-versions = "warn"
 [sources]
