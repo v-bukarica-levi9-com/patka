@@ -30,21 +30,17 @@ pub(crate) fn render(ctx: &Context, out: &mut Output, errs: &mut Errors) {
         if let Some(t) = title {
             body.push_str(&format!("<h2>{t}</h2>\n"));
         }
-        body.push_str(&render_part(ctx, &docs, lines, *first_line, errs));
+        body.push_str(&render_part(ctx, &docs, lines, *first_line));
     }
     body.push_str(&footer(ctx));
     super::add(out, errs, "index.html", page(0, "Overview", &body));
 }
 
-fn render_part(
-    ctx: &Context,
-    docs: &[Doc],
-    text: &str,
-    first_line: usize,
-    errs: &mut Errors,
-) -> String {
+fn render_part(ctx: &Context, docs: &[Doc], text: &str, first_line: usize) -> String {
+    // README.md is always a source document, so its page (pages/document.rs) reports these link
+    // errors with the same lines; Overview resolves the links the same way but does not repeat them.
     let mut errors = Errors::default();
-    let html = markdown::render(text, first_line, &mut |target: &str, line: usize| -> Link {
+    markdown::render(text, first_line, &mut |target: &str, line: usize| -> Link {
         links::resolve(
             &ctx.repo_root,
             docs,
@@ -54,11 +50,7 @@ fn render_part(
             line,
             &mut errors,
         )
-    });
-    for e in errors.into_sorted() {
-        errs.push(&e.file, e.line, e.message);
-    }
-    html
+    })
 }
 
 fn footer(ctx: &Context) -> String {
@@ -189,6 +181,30 @@ mod tests {
         );
         assert_eq!(out.write_to(&site).unwrap(), 0);
         assert!(!site.join("index.html").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ac07_overview_broken_link_reported_once() {
+        let text = README_TEXT.replace("People text.", "People [x](docs/missing.md) text.");
+        let dir = sources::tests::fixture("overview-ac07", &[("README.md", &text)]);
+        let ctx = sources::tests::ctx(&dir, &[("README.md", &["README.md"])]);
+        let (mut out, mut errs) = (Output::default(), Errors::default());
+        render(&ctx, &mut out, &mut errs);
+        super::super::document::render(&ctx, &mut out, &mut errs);
+        let line = text
+            .lines()
+            .position(|l| l.contains("docs/missing.md"))
+            .unwrap()
+            + 1;
+        let lines: Vec<String> = errs.into_sorted().iter().map(|e| e.to_string()).collect();
+        assert_eq!(
+            lines,
+            vec![format!("README.md:{line}: broken link 'docs/missing.md'")]
+        );
+        out.write_to(&dir.join("site")).unwrap();
+        let html = std::fs::read_to_string(dir.join("site/index.html")).unwrap();
+        assert!(html.contains("x") && !html.contains("missing.md"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
