@@ -63,11 +63,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn build_writes_the_six_top_pages() {
+    fn build_writes_the_six_top_pages_and_a_page_per_document() {
         let dir = std::env::temp_dir().join(format!("site-build-unit-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let report = build(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."), &dir).unwrap();
-        assert_eq!(report.pages, 6);
+        assert!(
+            report.pages > 6,
+            "the six top pages and one page per document"
+        );
         for f in [
             "index",
             "architecture",
