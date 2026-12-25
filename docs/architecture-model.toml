@@ -29,6 +29,290 @@ paths = ["knowledge/**/*.md"]
 [progress]
 changes = "changes/test-domain/patak"
 
+[[element]]
+id = "user"
+name = "User"
+kind = "person"
+description = "A person who designs algorithms, through the CLI or the desktop IDE."
+
+[[element]]
+id = "factory"
+name = "Software Factory pipeline"
+kind = "external"
+description = "The client's system that manages software development. It calls the CLI and reads its JSON output and exit code."
+
+[[element]]
+id = "llm"
+name = "LLM provider"
+kind = "external"
+description = "The language-model service reached over HTTPS, by the agent crate only."
+
+[[element]]
+id = "tools"
+name = "System linker and LLVM tools"
+kind = "external"
+description = "The linker and LLVM tools that the code generator and the runner call (link.exe and the Windows SDK on Windows)."
+
+[[element]]
+id = "toolchain"
+name = "Algorithm toolchain"
+kind = "system"
+description = "The toolchain that turns a typed JSON graph into a checked native artifact with an evidence package."
+
+[[element]]
+id = "workspace"
+name = "Cargo workspace"
+kind = "container"
+parent = "toolchain"
+description = "The Rust crates: the core, the CLI, the Wasm core, the desktop native side and the site generator."
+path = "crates/"
+rows = ["001"]
+
+[[element]]
+id = "ide"
+name = "Desktop IDE"
+kind = "container"
+parent = "toolchain"
+description = "The Tauri desktop IDE with the TypeScript webview and the custom SVG editor."
+rows = ["021"]
+
+[[element]]
+id = "model"
+name = "Model"
+kind = "component"
+parent = "workspace"
+description = "The graph types and schema checks."
+path = "crates/model/"
+rows = ["002"]
+
+[[element]]
+id = "validate"
+name = "Validate"
+kind = "component"
+parent = "workspace"
+description = "The validator and its diagnostics."
+path = "crates/validate/"
+rows = ["003"]
+
+[[element]]
+id = "render"
+name = "Render"
+kind = "component"
+parent = "workspace"
+description = "Layout JSON and SVG of a graph."
+path = "crates/render/"
+rows = ["005"]
+
+[[element]]
+id = "interp"
+name = "Interp"
+kind = "component"
+parent = "workspace"
+description = "The reference interpreter."
+path = "crates/interp/"
+rows = ["004"]
+
+[[element]]
+id = "contract"
+name = "Contract"
+kind = "component"
+parent = "workspace"
+description = "The behaviour contract and its evaluator."
+path = "crates/contract/"
+rows = ["007"]
+
+[[element]]
+id = "codegen"
+name = "Codegen"
+kind = "component"
+parent = "workspace"
+description = "The native compiler and its worker."
+path = "crates/codegen/"
+rows = ["009"]
+
+[[element]]
+id = "testgen"
+name = "Testgen"
+kind = "component"
+parent = "workspace"
+description = "The test generator."
+path = "crates/testgen/"
+rows = ["008"]
+
+[[element]]
+id = "verify"
+name = "Verify"
+kind = "component"
+parent = "workspace"
+description = "The runner and the verify checks."
+path = "crates/verify/"
+rows = ["010", "011"]
+
+[[element]]
+id = "evidence"
+name = "Evidence"
+kind = "component"
+parent = "workspace"
+description = "The evidence manifest and its writer."
+path = "crates/evidence/"
+rows = ["012"]
+
+[[element]]
+id = "agent"
+name = "Agent"
+kind = "component"
+parent = "workspace"
+description = "Change review and the LLM-backed propose command."
+path = "crates/agent/"
+rows = ["013", "014"]
+
+[[element]]
+id = "cli"
+name = "Cli"
+kind = "component"
+parent = "workspace"
+description = "The command-line binary printing one JSON object per command."
+path = "crates/cli/"
+rows = ["001"]
+
+[[element]]
+id = "wasm"
+name = "Wasm"
+kind = "component"
+parent = "workspace"
+description = "The browser core: validate and render in Wasm."
+rows = ["022"]
+
+[[element]]
+id = "app"
+name = "App"
+kind = "component"
+parent = "workspace"
+description = "The native side of the desktop IDE."
+rows = ["024"]
+
+[[element]]
+id = "site"
+name = "Site"
+kind = "component"
+parent = "workspace"
+description = "The generator of this project-knowledge site."
+path = "crates/site/"
+
+[[relationship]]
+from = "user"
+to = "toolchain"
+label = "Designs algorithms and reads the evidence"
+
+[[relationship]]
+from = "factory"
+to = "toolchain"
+label = "Calls the CLI with argv, reads JSON and the exit code"
+
+[[relationship]]
+from = "toolchain"
+to = "llm"
+label = "Asks for proposals (agent crate only)"
+
+[[relationship]]
+from = "toolchain"
+to = "tools"
+label = "Links artifacts"
+
+[[relationship]]
+from = "user"
+to = "ide"
+label = "Edits graphs in the IDE"
+
+[[relationship]]
+from = "user"
+to = "workspace"
+label = "Runs the CLI"
+
+[[relationship]]
+from = "factory"
+to = "workspace"
+label = "Calls the CLI with argv, reads JSON and the exit code"
+
+[[relationship]]
+from = "ide"
+to = "workspace"
+label = "Calls the native side, which links the core"
+
+[[relationship]]
+from = "workspace"
+to = "llm"
+label = "Asks for proposals (agent crate only)"
+
+[[relationship]]
+from = "workspace"
+to = "tools"
+label = "Links artifacts"
+
+[[view]]
+id = "context"
+title = "System context"
+kind = "context"
+elements = ["user", "factory", "llm", "tools", "toolchain"]
+
+[[view]]
+id = "containers"
+title = "Containers"
+kind = "container"
+elements = ["user", "factory", "llm", "tools", "workspace", "ide"]
+
+[[view]]
+id = "components"
+title = "Components of the Cargo workspace"
+kind = "component"
+elements = ["model", "validate", "render", "interp", "contract", "codegen", "testgen", "verify", "evidence", "agent", "cli", "wasm", "app", "site"]
+
+[[flow]]
+id = "pipeline"
+title = "From prompt to evidence"
+
+[[flow.step]]
+name = "prompt"
+element = "agent"
+text = "The user's prompt becomes a proposed graph and contract."
+rows = ["014"]
+
+[[flow.step]]
+name = "graph"
+element = "model"
+text = "The graph is a typed JSON file checked against its schema."
+rows = ["002"]
+
+[[flow.step]]
+name = "validate"
+element = "validate"
+text = "The validator checks the graph and reports diagnostics."
+rows = ["003"]
+
+[[flow.step]]
+name = "interpret"
+element = "interp"
+text = "The reference interpreter runs the graph with checked i64 semantics."
+rows = ["004"]
+
+[[flow.step]]
+name = "compile"
+element = "codegen"
+text = "The compiler produces a native artifact."
+rows = ["009"]
+
+[[flow.step]]
+name = "verify"
+element = "verify"
+text = "Generated checks run the artifact and compare the results."
+rows = ["011"]
+
+[[flow.step]]
+name = "evidence"
+element = "evidence"
+text = "The manifest records hashes, versions and the overall status."
+rows = ["012"]
+
 [[data]]
 name = "Graph"
 schema = "schemas/graph-0.1.schema.json"
