@@ -1,7 +1,5 @@
 //! The source documents: the files the model's `[[sources.group]]` paths name.
 
-#![allow(dead_code)] // read by the page builders of later tasks
-
 use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
@@ -190,7 +188,6 @@ pub(crate) mod tests {
                 data: Vec::new(),
             },
             rows: Vec::new(),
-            crates: Vec::new(),
             arrows: Vec::new(),
         }
     }

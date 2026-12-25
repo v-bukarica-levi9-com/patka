@@ -1,7 +1,5 @@
 //! The architecture model read from `docs/architecture-model.toml`.
 
-#![allow(dead_code)] // read by the page builders of later tasks
-
 use std::collections::HashSet;
 use std::path::{Component, Path};
 

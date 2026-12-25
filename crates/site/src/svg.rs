@@ -1,6 +1,5 @@
 //! Deterministic SVG diagrams with a text list of the same content.
 //! Integers only, no random ids, no layout library: the same input gives the same bytes.
-#![allow(dead_code)] // used by the page builders of later tasks
 
 use crate::html::escape;
 use std::collections::BTreeMap;

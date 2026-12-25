@@ -1,7 +1,5 @@
 //! Resolution of relative links between source documents (AC-07, THR-02).
 
-#![allow(dead_code)] // used by the page builders of later tasks
-
 use std::path::Path;
 
 use crate::Errors;

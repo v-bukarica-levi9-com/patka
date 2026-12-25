@@ -28,17 +28,10 @@ pub struct Report {
 
 /// What the page builders read from.
 struct Context {
-    #[allow(dead_code)]
     repo_root: PathBuf,
-    #[allow(dead_code)]
     model: model::Model,
-    #[allow(dead_code)]
     rows: Vec<roadmap::Row>,
-    /// The crate rows of the Layer rules table of `architecture.md`.
-    #[allow(dead_code)]
-    crates: Vec<layers::CrateRow>,
-    /// The may-use arrows (from, to) of the same table.
-    #[allow(dead_code)]
+    /// The may-use arrows (from, to) of the Layer rules table of `architecture.md`.
     arrows: Vec<(String, String)>,
 }
 
@@ -68,7 +61,6 @@ pub fn build(repo_root: &Path, out_dir: &Path) -> Result<Report, BuildError> {
         repo_root: repo_root.to_path_buf(),
         model,
         rows,
-        crates,
         arrows,
     };
     let mut output = Output::default();
