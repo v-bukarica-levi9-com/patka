@@ -1,0 +1,25 @@
+#!/bin/sh
+# Run the four gates of the project, in order. Stops at the first one that fails.
+. "${0%/*}/lib.sh"
+lib_init check
+lib_parse_options 'usage: scripts/check' -- "$@"
+lib_cargo_deny_version
+have_rustup=1 # cargo-deny is looked up on PATH and in the cargo bin folder; rustup is not needed here
+lib_check_cargo_deny "$lib_cargo_deny" >&2
+if [ "$have_cargo_deny" != 1 ]; then
+    exit 1
+fi
+cd "$lib_root" || exit 1
+
+# gate <command...>: run the command; on failure name it and stop.
+gate() {
+    "$@" && return 0
+    echo "check: failed: $*" >&2
+    exit 1
+}
+
+gate cargo fmt --check
+gate cargo clippy --all-targets --locked -- -D warnings
+gate cargo test --locked
+gate cargo deny check
+echo "check: all gates passed" >&2

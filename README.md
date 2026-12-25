@@ -259,6 +259,36 @@ The 30 work items, in build order. The detailed plan files are under `.factory9/
 
 ## Run it locally
 
+The scripts support macOS ARM64 and Linux ARM64. `doctor` checks what is installed, `setup` asks and then installs the
+Rust part, `run` runs alg, and `check` runs the four format, lint, test and license commands.
+
+```sh
+scripts/doctor
+scripts/setup
+scripts/run --version
+scripts/check
+```
+
+What each script does:
+
+- `scripts/doctor [--devcontainer]` checks `git`, a C compiler and linker (`cc`), `rustup`, the pinned toolchain with
+  its components, and `cargo-deny` at the pinned version. It prints one line per prerequisite (`ok:`, `missing:`,
+  `wrong version:` or `skipped:`) and how to install each missing one. It changes nothing and makes no network call.
+  It exits 0 when nothing is missing and 1 otherwise. With `--devcontainer` it also needs `docker` or `podman`.
+- `scripts/setup [--yes]` installs what needs no administrator rights: `rustup` (from `https://sh.rustup.rs`, without
+  changing your shell profile), the pinned toolchain through `rustup`, and `cargo-deny` from crates.io with
+  `cargo install --locked`. Before each install it prints what, which version and from where, and asks `Install? [y/N]`.
+  Without a terminal it needs `--yes`. Then it runs `cargo build --locked --workspace`. A second run installs nothing.
+  It cannot install `git`, `cc` or `curl`, which need administrator rights; it says how to install them.
+- `scripts/run <arguments>` builds the `cli` package with `--locked` and runs `alg` with your arguments unchanged. Stdout
+  has only what `alg` prints, and the exit code is `alg`'s.
+- `scripts/check` runs the four commands of "Run the tests" (`cargo fmt --check`, clippy, `cargo test`, `cargo deny
+  check`), stops at the first failure and exits 1.
+
+The scripts are POSIX `sh` files. They read the versions from the files below and hold no version number. On any other
+system than macOS ARM64 or Linux ARM64 they print a message and exit 4. They check only the Rust part: LLVM, clang,
+Node.js and pnpm are not checked or installed yet.
+
 The versions are pinned in files you can read:
 
 - the Rust version (`1.100.1`) in `rust-toolchain.toml`;
@@ -408,6 +438,9 @@ the file wins over the defaults. The effective settings are written into each ma
 | `[target]` | Default compilation target | example `aarch64-linux-gnu`; the default is not fixed yet | no |
 | LLM API key | Key for the built-in agent. Read only from the environment or the OS keychain, never from a project file, never logged. The variable name is not fixed yet | set in your shell | only for `propose` without a recorded reply |
 | `-v`, `-vv` | Log more on stderr (debug, trace). Works today | `-vv` | no |
+| `CARGO_HOME` | Where `scripts/setup` installs `cargo` tools and where the scripts look for them, after `PATH`. Read by `rustup` and `cargo` too | default `~/.cargo` | no |
+| `RUSTUP_HOME` | Where `rustup` keeps toolchains. Read by `rustup` | default `~/.rustup` | no |
+| `ALG_SCRIPTS_ASSUME_TTY` | Set to `1`, the scripts treat stdin as a terminal. Only for the script tests | `1` | no |
 | `-q` | Log only errors on stderr. Works today. Not allowed together with `-v` | `-q` | no |
 | `--seed` | Seed of the random test cases | example `42`; the default is not fixed yet | no |
 
@@ -424,6 +457,10 @@ Without a provider and without a recorded reply, `propose` reports `LLM_NOT_CONF
   this project are explained in this README.
 - `docs/diagnostics.md`: the diagnostic codes. `docs/` will also get semantics, the export ABI, assumptions and Windows
   install notes.
+- `docs/work-item-review.md`: a review of the planned work items 002 to 030. For each one it gives the number of
+  acceptance criteria, the "Must not" lines it needs, its dependencies, what its build needs that the environment lacks
+  today (for example Node.js, LLVM or a macOS machine), a verdict and a proposed order. A test
+  (`crates/cli/tests/work_item_review.rs`) fails when a planned item has no section.
 - `schemas/`: the JSON Schemas. Today: `cli-output-0.1.schema.json` (the output envelope) and
   `cli/version-0.1.schema.json` (the result of `--version`). The schemas of the other file formats and command outputs
   are planned.

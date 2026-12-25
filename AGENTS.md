@@ -21,3 +21,11 @@ The checks use `--locked`. After changing a `Cargo.toml`, run `cargo build` once
 - When several tasks add tests to the same folder, create the shared helpers in an earlier task and name them in the later ones.
 - The sandbox has no general network. Exact versions and image digests must come from files in the repository or from a person.
 - The build environment has no Node.js or pnpm.
+
+Read `.factory9/lessons.md` before you start: rules learned in this repository.
+
+## Specifications and QA evidence
+- State what the change must not do as "Must not ..." lines under `## Out of scope` (for example: files it must not touch, dependencies it must not add, data or behaviour it must not change).
+- If a criterion says that something stays unchanged, its test compares the state before and after.
+- In QA evidence, give for every acceptance criterion the test name, the command and its result. For a manual check, say what was done and what was seen.
+- Keep a work item to about 12 acceptance criteria. If it needs more, say so in the Summary and propose how to split it.

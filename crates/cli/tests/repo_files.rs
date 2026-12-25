@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use std::process::Command;
 
 mod common;
-use common::{is_exact_version, workspace_packages, workspace_root};
+use common::{
+    GATES, Numbered, is_exact_version, readme_sh_blocks, workspace_packages, workspace_root,
+};
 
 const CRATES: [&str; 11] = [
     "model", "validate", "render", "interp", "codegen", "contract", "testgen", "verify",
@@ -119,34 +121,6 @@ fn ac16_cli_builds_binary_alg_and_readme_names_it() {
 }
 
 // ---- AC-18: the docs show the locked gate commands ----
-
-/// A text line with its 1-based line number.
-type Numbered = (usize, String);
-
-const GATES: [&str; 4] = [
-    "cargo fmt --check",
-    "cargo clippy --all-targets --locked -- -D warnings",
-    "cargo test --locked",
-    "cargo deny check",
-];
-
-/// The lines of every fenced ```sh block.
-fn readme_sh_blocks(text: &str) -> Vec<Numbered> {
-    let mut out = Vec::new();
-    let mut inside = false;
-    for (i, line) in text.lines().enumerate() {
-        if inside {
-            if line.trim_end() == "```" {
-                inside = false;
-            } else {
-                out.push((i + 1, line.to_string()));
-            }
-        } else if line.trim_end() == "```sh" {
-            inside = true;
-        }
-    }
-    out
-}
 
 /// The lines of the first `sh` block after the heading `## Run the tests`.
 fn readme_run_tests_block(text: &str) -> Vec<Numbered> {
