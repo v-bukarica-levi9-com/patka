@@ -79,6 +79,7 @@ project in `ide/`.
 | `crates/cli/` | The binary: one module per command in `src/commands/` (`validate`, `render`, `compile`, `run`, `generate-tests`, `verify`, `evidence`, `propose`, `diff`, `accept`, `measure`), the JSON output, exit codes, log setup and worker-mode dispatch. `tests/e2e/` holds the scripted end-to-end tests, and `tests/layering.rs` the layer test |
 | `crates/wasm/` | wasm-bindgen exports of `validate` and `render` for the webview |
 | `crates/app/` | The Tauri native side: `src/commands/` (one module per Tauri command), `src/project.rs` (the open project folder and path confinement), `src/jobs.rs` (long commands, job IDs, cancel), worker-mode dispatch; `tauri.conf.json` and `capabilities/` |
+| `crates/site/` | The project-site generator: library `site::build` and binary `site` |
 | `scripts/` | Developer scripts in POSIX `sh`: `doctor`, `setup`, `run`, `check`, and `lib.sh`, which they source for the system check, the version reads and the option parsing. They are not part of the CLI or of a release |
 | `ide/` | The TypeScript IDE (strict mode, Vite with no framework plugin, pnpm). `package.json`, `pnpm-lock.yaml`, the Node.js version pin, ESLint, Prettier and `.dependency-cruiser.cjs` |
 | `ide/scripts/` | The generator that writes TypeScript types from `schemas/` |
@@ -116,6 +117,7 @@ expected values never come from the implementation. Nothing depends on the two b
 | CLI binary | `crates/cli/` | every crate above |
 | Browser core | `crates/wasm/` | model, validate, render |
 | Desktop app, native side | `crates/app/` | every core crate above; never `cli` |
+| Site generator | `crates/site/` | nothing in the workspace |
 | IDE generated types | `ide/src/generated/` | nothing |
 | IDE core access | `ide/src/core/` | generated, the built Wasm module |
 | IDE command access | `ide/src/commands/` | generated, `@tauri-apps/api` |
