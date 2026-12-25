@@ -28,7 +28,7 @@ fn body(ctx: &Context, errs: &mut Errors) -> String {
 
 fn section(html: &mut String, root: &Path, d: &Data, errs: &mut Errors) {
     let _ = write!(html, "<section><h2>{}</h2>", escape(&d.name));
-    let read = if crate::model::stays_inside(&d.schema) {
+    let read = if crate::model::path_exists_inside(root, &d.schema) {
         std::fs::read_to_string(root.join(&d.schema))
     } else {
         Err(std::io::ErrorKind::PermissionDenied.into())

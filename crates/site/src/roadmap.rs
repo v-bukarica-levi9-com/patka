@@ -65,9 +65,8 @@ fn parse(
         errs.push(file, None, "missing 'feature'");
     }
     let (id, feature) = (id?, feature?);
-    let folder = repo_root
-        .join(&progress.changes)
-        .join(format!("{id}-{feature}"));
+    let rel_folder = format!("{}/{id}-{feature}", progress.changes);
+    let folder = repo_root.join(&rel_folder);
     let list = |k: &str| get(k).map(frontmatter::list).unwrap_or_default();
     Some(Row {
         id: id.to_string(),
@@ -76,7 +75,7 @@ fn parse(
         depends_on: list("depends_on"),
         acs: list("acs"),
         file: file.to_string(),
-        built: crate::model::stays_inside(&progress.changes) && folder.is_dir(),
+        built: crate::model::path_exists_inside(repo_root, &rel_folder) && folder.is_dir(),
     })
 }
 
