@@ -12,6 +12,8 @@ use std::time::SystemTime;
 
 use jsonschema::Validator;
 
+pub mod graph_cases;
+
 // ---- The harness lock: no process starts while a file is being written ----
 //
 // A child that forks while another thread holds a write-open executable keeps that file
