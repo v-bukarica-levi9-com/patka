@@ -2,7 +2,7 @@
 code:
   levi9-demo/test-domain/patak:
     sources: [Cargo.toml, Cargo.lock, rust-toolchain.toml, .dockerignore, deny.toml, README.md, architecture.md, .devcontainer/*, crates/*/Cargo.toml, crates/model/src/*.rs, crates/validate/src/lib.rs, crates/render/src/lib.rs, crates/cli/tests/layering.rs, crates/cli/tests/repo_files.rs, crates/cli/tests/devcontainer.rs, crates/cli/tests/supply_chain.rs, crates/cli/tests/common/mod.rs, crates/cli/tests/scripts_doctor.rs, crates/cli/tests/scripts_setup.rs, crates/cli/tests/scripts_run_check.rs, scripts/*]
-    based_on: 9bbe521b380ed79dfac334543b5be3c1abf61bcc
+    based_on: ce4d7f42adec86067db98d1d9a0f062c003962ae
 ---
 
 # workspace
@@ -25,3 +25,4 @@ The Rust code of the project is one Cargo workspace with a fixed set of crates, 
 - **WS-12**: `scripts/run` builds the `cli` package with `--locked` and runs `alg` with its arguments passed through unchanged. Stdout carries only `alg`'s output, and the exit code is `alg`'s.
 - **WS-13**: `scripts/check` runs `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, `cargo test --locked` and `cargo deny check`, in that order. It stops at the first failure, names it, and exits 1. It exits 0 when all four pass.
 - **WS-14**: No file under `scripts/` holds a version number: the versions come from `rust-toolchain.toml` and `.devcontainer/Dockerfile`. The "Run it locally" section of `README.md` shows `scripts/doctor`, `scripts/setup`, `scripts/run --version` and `scripts/check`.
+- **WS-15**: Every `*.md` file in `.factory9/decisions/` has an `id` in its front matter, in block form (`id: D-01`) or flow form (`{id: D-70, …}`), written as `D-` and a number. No two files have the same number. A test in `cargo test --locked` (`crates/cli/tests/repo_files.rs`) fails on a duplicate id, naming the id and every file that has it, and on a file whose id cannot be read.
