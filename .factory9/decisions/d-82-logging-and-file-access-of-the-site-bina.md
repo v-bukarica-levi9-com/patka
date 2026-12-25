@@ -1,5 +1,5 @@
 ---
-{id: D-79, title: Logging and file access of the site binary, status: decided, decision: The `site` binary writes plain stderr lines and reads and writes files itself., decided_by: vedran.bukarica, date: '2026-12-25'}
+{id: D-82, title: Logging and file access of the site binary, status: decided, decision: The `site` binary writes plain stderr lines and reads and writes files itself., decided_by: vedran.bukarica, date: '2026-12-25'}
 ---
 
 ## Reason

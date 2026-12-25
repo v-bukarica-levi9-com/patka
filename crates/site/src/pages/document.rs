@@ -156,4 +156,36 @@ mod tests {
         assert_eq!(errs, vec!["a/b.md:1: broken link '../../etc/passwd'"]);
         assert!(!html(&out, "docs/a/b.html").contains("etc/passwd\""));
     }
+
+    #[test]
+    fn ac05_real_decision_flow_mapping() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let c = ctx(&root, &[("Decisions", &[".factory9/decisions/*.md"])]);
+        let mut out = Output::default();
+        let mut errs = Errors::default();
+        render(&c, &mut out, &mut errs);
+        let site = std::env::temp_dir().join(format!("site-real-dec-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&site);
+        out.write_to(&site).unwrap();
+        let h = html(
+            &site,
+            "docs/factory9/decisions/d-80-work-item-outside-the-roadmap.html",
+        );
+        let _ = fs::remove_dir_all(&site);
+        assert!(
+            h.contains("<title>Work item outside the roadmap</title>"),
+            "{h}"
+        );
+        assert!(h.contains("Work item outside the roadmap</h1>"), "{h}");
+        let mut at = 0;
+        for key in ["id", "title", "status", "decision", "decided_by", "date"] {
+            let cell = format!("<td>{key}</td>");
+            let pos = h[at..]
+                .find(&cell)
+                .or_else(|| h[at..].find(&format!(">{key}<")));
+            assert!(pos.is_some(), "row {key} missing or out of order: {h}");
+            at += pos.unwrap();
+        }
+        assert!(!h.contains("{id"), "{h}");
+    }
 }
