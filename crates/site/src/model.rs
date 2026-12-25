@@ -234,9 +234,16 @@ pub(crate) fn stays_inside(path: &str) -> bool {
         .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
 }
 
-/// True when the relative `path` exists and stays inside `root` (THR-02).
-fn path_exists_inside(root: &Path, path: &str) -> bool {
-    stays_inside(path) && root.join(path).exists()
+/// True when the relative `path` exists and, with symlinks resolved, stays inside
+/// `root` (THR-02). A failed canonicalisation is false.
+pub(crate) fn path_exists_inside(root: &Path, path: &str) -> bool {
+    if !stays_inside(path) {
+        return false;
+    }
+    match (root.join(path).canonicalize(), root.canonicalize()) {
+        (Ok(full), Ok(base)) => full.starts_with(base),
+        _ => false,
+    }
 }
 
 #[cfg(test)]
@@ -251,6 +258,26 @@ mod tests {
             std::fs::write(d.join(MODEL_FILE), t).unwrap();
         }
         d
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn thr02_path_exists_inside_follows_symlinks() {
+        let pid = std::process::id();
+        let d = root_with("symlink", None);
+        let out = std::env::temp_dir().join(format!("site-model-symlink-out-{pid}"));
+        let _ = std::fs::remove_dir_all(&out);
+        std::fs::create_dir_all(&out).unwrap();
+        std::fs::write(out.join("secret.md"), "x").unwrap();
+        std::fs::write(d.join("docs/in.md"), "x").unwrap();
+        std::os::unix::fs::symlink(&out, d.join("outlink")).unwrap();
+        std::os::unix::fs::symlink(d.join("docs"), d.join("inlink")).unwrap();
+        assert!(!path_exists_inside(&d, "outlink/secret.md"));
+        assert!(!path_exists_inside(&d, "outlink"));
+        assert!(path_exists_inside(&d, "inlink/in.md"));
+        assert!(!path_exists_inside(&d, "missing"));
+        let _ = std::fs::remove_dir_all(&d);
+        let _ = std::fs::remove_dir_all(&out);
     }
 
     fn first_error(errs: Errors) -> String {

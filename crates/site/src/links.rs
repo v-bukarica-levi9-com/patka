@@ -28,7 +28,7 @@ pub(crate) fn resolve(
     if let Some(doc) = docs.iter().find(|d| d.path == path) {
         return Link::Href(format!("{}{anchor}", rel_href(from_page, &doc.page)));
     }
-    if !repo_root.join(&path).exists() {
+    if !crate::model::path_exists_inside(repo_root, &path) {
         return broken(errs, from_doc_path, line, target);
     }
     // The site lives at <repo>/target/site (A-07): go up to the repository root.
@@ -128,6 +128,66 @@ mod tests {
             ]
         );
         let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[cfg(unix)]
+    fn symlink_fixture(
+        name: &str,
+        link_to_outside: bool,
+    ) -> (std::path::PathBuf, std::path::PathBuf) {
+        let d = fixture(name, &[("knowledge/k.md", "# K\n"), ("adr/a.md", "# A\n")]);
+        let out = std::env::temp_dir().join(format!("{name}-out-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&out);
+        std::fs::create_dir_all(&out).unwrap();
+        std::fs::write(out.join("secret.md"), "s").unwrap();
+        let (target, link) = if link_to_outside {
+            (out.clone(), d.join("knowledge/outlink"))
+        } else {
+            (d.join("adr"), d.join("knowledge/inlink"))
+        };
+        std::os::unix::fs::symlink(target, link).unwrap();
+        (d, out)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn thr02_symlink_out_of_root_is_broken() {
+        let (d, out) = symlink_fixture("links-thr02-symlink", true);
+        let mut errs = Errors::default();
+        let l = resolve(
+            &d,
+            &[],
+            "knowledge/k.md",
+            "docs/knowledge/k.html",
+            "outlink/secret.md",
+            3,
+            &mut errs,
+        );
+        assert!(href(l).is_none());
+        let lines: Vec<String> = errs.into_sorted().iter().map(|e| e.to_string()).collect();
+        assert_eq!(lines, ["knowledge/k.md:3: broken link 'outlink/secret.md'"]);
+        let _ = std::fs::remove_dir_all(d);
+        let _ = std::fs::remove_dir_all(out);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ac07_symlink_inside_root_is_accepted() {
+        let (d, out) = symlink_fixture("links-ac07-symlink", false);
+        let mut errs = Errors::default();
+        let l = resolve(
+            &d,
+            &[],
+            "knowledge/k.md",
+            "docs/knowledge/k.html",
+            "inlink/a.md",
+            3,
+            &mut errs,
+        );
+        assert_eq!(href(l).unwrap(), "../../../../knowledge/inlink/a.md");
+        assert!(errs.into_sorted().is_empty());
+        let _ = std::fs::remove_dir_all(d);
+        let _ = std::fs::remove_dir_all(out);
     }
 
     #[test]
