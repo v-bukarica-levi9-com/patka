@@ -3,6 +3,9 @@
 //! Order: byte size, then JSON parse, then `schemaVersion`. Counts and schema checks come from later steps.
 //! Nothing here panics on input and nothing logs.
 
+mod counts;
+pub use counts::check_counts;
+
 use crate::config::Limits;
 use crate::diagnostic::{Diagnostic, DiagnosticCode, Severity};
 use crate::status::Status;
