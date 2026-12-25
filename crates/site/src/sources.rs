@@ -190,6 +190,8 @@ pub(crate) mod tests {
                 data: Vec::new(),
             },
             rows: Vec::new(),
+            crates: Vec::new(),
+            arrows: Vec::new(),
         }
     }
 
