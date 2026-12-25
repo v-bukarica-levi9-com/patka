@@ -133,7 +133,8 @@ fn list(lines: &[&str], start: usize, first: usize, out: &mut String, r: &mut Re
     let base = items.iter().map(|((ind, _, _), _)| *ind).min().unwrap_or(0);
     let (mut open, mut item_open): (Vec<bool>, Vec<bool>) = (Vec::new(), Vec::new());
     for ((indent, ordered, text), no) in items {
-        let level = usize::from(indent >= base + 2);
+        // A list cannot start (or nest) deeper than one level below what is open.
+        let level = usize::from(indent >= base + 2).min(open.len());
         while open.len() > level + 1 {
             close_list(&mut open, &mut item_open, out);
         }
@@ -398,6 +399,12 @@ mod tests {
             h,
             "<ul><li>a</li><li>b<ul><li>c</li></ul></li><li>d</li></ul><ol><li>x</li><li>y</li></ol>"
         );
+    }
+
+    #[test]
+    fn ac05_list_starting_with_a_deeper_item() {
+        let h = plain("  - a\n- b\n");
+        assert_eq!(h, "<ul><li>a</li><li>b</li></ul>");
     }
 
     #[test]
