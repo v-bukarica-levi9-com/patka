@@ -88,8 +88,10 @@ fn resolves(out: &Path, page: &str, target: &str) -> bool {
         match c.as_os_str().to_str().unwrap() {
             "." => {}
             ".." => {
-                if parts.pop().is_none() {
+                if parts.last().is_none_or(|l| l == "..") {
                     parts.push("..".into());
+                } else {
+                    parts.pop();
                 }
             }
             s => parts.push(s.to_string()),
