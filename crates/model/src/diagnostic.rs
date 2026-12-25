@@ -7,11 +7,19 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum DiagnosticCode {
     UsageError,
+    SchemaInvalid,
+    VersionUnsupported,
+    LimitExceeded,
 }
 
 impl DiagnosticCode {
     /// Every code. Later rows add codes here and to the enum.
-    pub const ALL: &'static [DiagnosticCode] = &[DiagnosticCode::UsageError];
+    pub const ALL: &'static [DiagnosticCode] = &[
+        DiagnosticCode::UsageError,
+        DiagnosticCode::SchemaInvalid,
+        DiagnosticCode::VersionUnsupported,
+        DiagnosticCode::LimitExceeded,
+    ];
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -73,5 +81,17 @@ mod tests {
     #[test]
     fn all_lists_usage_error() {
         assert!(DiagnosticCode::ALL.contains(&DiagnosticCode::UsageError));
+    }
+
+    #[test]
+    fn ac09_all_lists_the_new_codes() {
+        for c in [
+            DiagnosticCode::SchemaInvalid,
+            DiagnosticCode::VersionUnsupported,
+            DiagnosticCode::LimitExceeded,
+        ] {
+            assert!(DiagnosticCode::ALL.contains(&c));
+        }
+        assert_eq!(DiagnosticCode::ALL.len(), 4);
     }
 }
