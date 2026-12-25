@@ -30,15 +30,25 @@ pub struct Report {
 struct Context {
     #[allow(dead_code)]
     repo_root: PathBuf,
+    #[allow(dead_code)]
+    model: model::Model,
+    #[allow(dead_code)]
+    rows: Vec<roadmap::Row>,
 }
 
 /// Reads the repository at `repo_root` and writes the site to `out_dir`.
 /// Writes nothing when any source error was found.
 pub fn build(repo_root: &Path, out_dir: &Path) -> Result<Report, BuildError> {
+    let mut errors = Errors::default();
+    let Some(model) = model::load(repo_root, &mut errors) else {
+        return Err(BuildError::Source(errors.into_sorted()));
+    };
+    let rows = roadmap::load(repo_root, &model.progress, &mut errors);
     let ctx = Context {
         repo_root: repo_root.to_path_buf(),
+        model,
+        rows,
     };
-    let mut errors = Errors::default();
     let mut output = Output::default();
     pages::render_all(&ctx, &mut output, &mut errors);
     if errors.len() > 0 {
@@ -56,7 +66,7 @@ mod tests {
     fn build_writes_the_six_top_pages() {
         let dir = std::env::temp_dir().join(format!("site-build-unit-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let report = build(Path::new("."), &dir).unwrap();
+        let report = build(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."), &dir).unwrap();
         assert_eq!(report.pages, 6);
         for f in [
             "index",

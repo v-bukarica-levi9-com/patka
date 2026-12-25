@@ -1,0 +1,30 @@
+# The architecture model read by the `site` generator (crates/site).
+
+[sources]
+
+[[sources.group]]
+name = "Project"
+paths = ["README.md", "architecture.md", "glossary.md", ".factory9/system-spec.md"]
+
+[[sources.group]]
+name = "Roadmap"
+paths = [".factory9/roadmap/*.md"]
+
+[[sources.group]]
+name = "Decisions"
+paths = [".factory9/decisions/*.md"]
+
+[[sources.group]]
+name = "ADRs"
+paths = ["adr/*.md"]
+
+[[sources.group]]
+name = "Capabilities"
+paths = ["capabilities/**/*.md"]
+
+[[sources.group]]
+name = "Knowledge"
+paths = ["knowledge/**/*.md"]
+
+[progress]
+changes = "changes/test-domain/patak"
