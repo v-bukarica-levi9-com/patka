@@ -37,7 +37,6 @@ pub enum BuildError {
 pub struct Errors(Vec<SourceError>);
 
 impl Errors {
-    #[allow(dead_code)] // first caller: the page builders of T2
     pub fn push(&mut self, file: &str, line: Option<usize>, message: impl Into<String>) {
         self.0.push(SourceError {
             file: file.to_string(),
