@@ -403,6 +403,25 @@ pnpm build
 
 The macOS app is checked by hand against `docs/release/macos-app-checklist.md`. There is no CI file yet.
 
+## Project site
+
+The project site shows the architecture, the flows, the data, the progress and every document of the repository as
+static pages. Build it from the repository root:
+
+```sh
+cargo run --locked -p site
+```
+
+Open `target/site/index.html` in a browser. It works from `file://` and needs no network. The build empties
+`target/site` first and writes nothing else.
+
+Two checks a person runs before a merge:
+
+- **site console** (AC-03): open the six top pages and two document pages from `file://` in the current Firefox and
+  Chromium with the network off. The console shows 0 errors, and the search on the Documents page filters the list.
+- **site timing** (NFR-01): run `cargo build --locked -p site`, then `time target/debug/site` from the repository root.
+  It takes under 10 s. Record the time in the pull request.
+
 ## Configuration
 
 Today the only settings are the flags `-v` and `-q` (see "Build and try the CLI"). The rest of this section describes
@@ -448,6 +467,7 @@ Without a provider and without a recorded reply, `propose` reports `LLM_NOT_CONF
 
 ## More documents
 
+- The project site, `target/site/index.html`, built by `cargo run --locked -p site`: see "Project site".
 - `architecture.md`: crates, layers, flows and conventions.
 - `adr/`: one record for each architecture decision.
 - `Algorithm_Language_Project_Specification.md` and its JSON twin: the requirements, the full example graphs and the

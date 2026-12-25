@@ -31,7 +31,7 @@ fn main() -> ExitCode {
     }
     match site::build(&cwd, &out) {
         Ok(report) => {
-            println!("site: wrote {} pages to target/site", report.pages);
+            eprintln!("site: wrote {} pages to target/site", report.pages);
             ExitCode::SUCCESS
         }
         Err(site::BuildError::Source(errors)) => {

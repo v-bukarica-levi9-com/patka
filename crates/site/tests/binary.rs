@@ -74,3 +74,54 @@ fn ac19_unwritable_output_names_target_site() {
         "{err}"
     );
 }
+
+#[test]
+fn ac01_builds_site_from_repo_root() {
+    let root = common::repo_root();
+    let old = root.join("target/site/docs/old.html");
+    fs::create_dir_all(old.parent().unwrap()).unwrap();
+    fs::write(&old, "old").unwrap();
+    let o = run(&root, &[]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert!(o.stdout.is_empty(), "stdout must be empty");
+    let err = stderr(&o);
+    let last = err.lines().last().unwrap();
+    let pages: usize = last
+        .strip_prefix("site: wrote ")
+        .and_then(|r| r.strip_suffix(" pages to target/site"))
+        .unwrap_or_else(|| panic!("summary line: {last}"))
+        .parse()
+        .unwrap();
+    let out = root.join("target/site");
+    for p in [
+        "index",
+        "architecture",
+        "flows",
+        "data",
+        "progress",
+        "documents",
+    ] {
+        assert!(out.join(format!("{p}.html")).is_file(), "{p}");
+    }
+    let docs: Vec<String> = common::files(&out)
+        .into_iter()
+        .filter(|f| f.starts_with("docs/") && f.ends_with(".html"))
+        .collect();
+    assert!(!docs.is_empty());
+    assert_eq!(docs.len() + 6, pages, "one page per source document");
+    assert!(!old.exists(), "docs/old.html must be gone");
+}
+
+#[test]
+fn ac19_missing_model_exits_1_with_summary() {
+    let t = fake_root("no-model");
+    let o = run(t.path(), &[]);
+    assert_eq!(o.status.code(), Some(1));
+    let err = stderr(&o);
+    let lines: Vec<&str> = err.lines().collect();
+    assert!(
+        lines.contains(&"docs/architecture-model.toml: not found"),
+        "{err}"
+    );
+    assert_eq!(*lines.last().unwrap(), "site: 1 errors");
+}
