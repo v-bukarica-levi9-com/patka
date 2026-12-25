@@ -537,7 +537,7 @@ fn decision_ids_are_unique() {
         .collect();
     let read = check_decision_ids(&files).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(read, paths.len());
-    assert!(read > 0);
+    assert!(read > 0, "no *.md file in {DECISIONS_DIR}/: 0 ids read");
 }
 
 #[test]
@@ -699,6 +699,21 @@ fn decision_ids_unreadable_examples() {
         "d-94-a.md",
         "---\nid: \"\"\n---",
         format!("decision id \"\" in {} is not D-<number>", p("d-94-a.md")),
+    );
+    let bad =
+        |name: &str, id: &str| format!("decision id \"{id}\" in {} is not D-<number>", p(name));
+    let max = vec![(p("d-97-a.md"), "---\nid: D-4294967295\n---".to_string())];
+    assert_eq!(check_decision_ids(&max), Ok(1));
+    assert_eq!(decision_id("---\nid: D-4294967295\n---"), Ok(4294967295));
+    one(
+        "d-98-a.md",
+        "---\nid: D-4294967296\n---",
+        bad("d-98-a.md", "D-4294967296"),
+    );
+    one(
+        "d-99-a.md",
+        "---\nid: D-99999999999\n---",
+        bad("d-99-a.md", "D-99999999999"),
     );
     let mut files = files_of(&[("d-77-a.md", "id: D-77"), ("d-77-b.md", "id: D-77")]);
     files.push((p("d-95-a.md"), "# none".to_string()));
