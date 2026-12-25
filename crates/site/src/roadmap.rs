@@ -78,7 +78,7 @@ fn parse(
         depends_on: list("depends_on"),
         acs: list("acs"),
         file: file.to_string(),
-        built: folder.is_dir(),
+        built: crate::model::stays_inside(&progress.changes) && folder.is_dir(),
     })
 }
 

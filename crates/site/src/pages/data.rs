@@ -28,7 +28,12 @@ fn body(ctx: &Context, errs: &mut Errors) -> String {
 
 fn section(html: &mut String, root: &Path, d: &Data, errs: &mut Errors) {
     let _ = write!(html, "<section><h2>{}</h2>", escape(&d.name));
-    match std::fs::read_to_string(root.join(&d.schema)) {
+    let read = if crate::model::stays_inside(&d.schema) {
+        std::fs::read_to_string(root.join(&d.schema))
+    } else {
+        Err(std::io::ErrorKind::PermissionDenied.into())
+    };
+    match read {
         Ok(text) => match serde_json::from_str::<serde_json::Value>(&text) {
             Ok(schema) => html.push_str(&property_table(&schema)),
             Err(e) => errs.push(&d.schema, None, e.to_string()),
@@ -187,6 +192,30 @@ mod tests {
             assert!(html.contains(row), "{row}");
         }
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// THR-02: a `../` schema outside the root is not read.
+    #[test]
+    fn thr02_parent_schema_is_not_shown() {
+        let root = fixture("data-thr02/root", &[("keep", "x")]);
+        let outside = root
+            .parent()
+            .unwrap()
+            .join(format!("outside-{}.json", std::process::id()));
+        std::fs::write(
+            &outside,
+            r#"{"properties":{"secretProp":{"type":"string"}}}"#,
+        )
+        .unwrap();
+        let mut c = ctx(&root, &[]);
+        let rel = format!("../{}", outside.file_name().unwrap().to_str().unwrap());
+        c.model.data = vec![data("G", "002", "x", &rel)];
+        let mut errs = Errors::default();
+        let html = body(&c, &mut errs);
+        assert!(!html.contains("secretProp"));
+        assert!(html.contains("planned"));
+        let _ = std::fs::remove_file(&outside);
+        let _ = std::fs::remove_dir_all(root.parent().unwrap());
     }
 
     /// AC-14: a schema that is not JSON is a source error named by its path.

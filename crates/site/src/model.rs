@@ -207,7 +207,19 @@ pub(crate) fn check(model: &Model, repo_root: &Path, rows: &[roadmap::Row], errs
             e(format!("element '{}': unknown roadmap row '{r}'", x.id));
         }
     }
+    if !stays_inside(&model.progress.changes) {
+        e(format!(
+            "progress: path '{}' leaves the repository",
+            model.progress.changes
+        ));
+    }
     for d in &model.data {
+        if !stays_inside(&d.schema) {
+            e(format!(
+                "data '{}': path '{}' leaves the repository",
+                d.name, d.schema
+            ));
+        }
         if !row_ok(&d.row) {
             e(format!(
                 "data '{}': unknown roadmap row '{}'",
@@ -217,13 +229,16 @@ pub(crate) fn check(model: &Model, repo_root: &Path, rows: &[roadmap::Row], errs
     }
 }
 
+/// True when `path` is relative and has only normal or `.` components (THR-02).
+pub(crate) fn stays_inside(path: &str) -> bool {
+    Path::new(path)
+        .components()
+        .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+}
+
 /// True when the relative `path` exists and stays inside `root` (THR-02).
 fn path_exists_inside(root: &Path, path: &str) -> bool {
-    let rel = Path::new(path);
-    let plain = rel
-        .components()
-        .all(|c| matches!(c, Component::Normal(_) | Component::CurDir));
-    plain && root.join(rel).exists()
+    stays_inside(path) && root.join(path).exists()
 }
 
 #[cfg(test)]
@@ -400,6 +415,48 @@ mod tests {
                 ("007", "The behaviour contract"),
                 ("012", "Statuses and checks")
             ]
+        );
+    }
+
+    #[test]
+    fn thr02_data_schema_absolute_path_is_refused() {
+        let l = lines(
+            "[[data]]\nname = \"g\"\nschema = \"/etc/x.json\"\nrow = \"002\"\nreadme_section = \"x\"\n",
+        );
+        assert_eq!(
+            l,
+            [format!(
+                "{F}data 'g': path '/etc/x.json' leaves the repository"
+            )]
+        );
+    }
+
+    #[test]
+    fn thr02_data_schema_parent_path_is_refused() {
+        let l = lines(
+            "[[data]]\nname = \"g\"\nschema = \"../../x.json\"\nrow = \"002\"\nreadme_section = \"x\"\n",
+        );
+        assert_eq!(
+            l,
+            [format!(
+                "{F}data 'g': path '../../x.json' leaves the repository"
+            )]
+        );
+    }
+
+    #[test]
+    fn thr02_progress_changes_outside_is_refused() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let model: Model = toml::from_str(
+            &format!("{BASE}{ELS}").replace("changes = \"c\"", "changes = \"../c\""),
+        )
+        .unwrap();
+        let mut errs = Errors::default();
+        check(&model, &root, &[], &mut errs);
+        let l: Vec<String> = errs.into_sorted().iter().map(|e| e.to_string()).collect();
+        assert_eq!(
+            l,
+            [format!("{F}progress: path '../c' leaves the repository")]
         );
     }
 }
