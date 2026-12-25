@@ -13,7 +13,6 @@ pub struct Output {
 
 impl Output {
     /// Adds a page. A path that is empty, absolute or has a `.` or `..` component is refused.
-    #[allow(dead_code)] // first caller: the page builders of T2
     pub fn add(&mut self, rel: &str, html: String) -> Result<(), String> {
         let ok = !rel.is_empty()
             && !Path::new(rel).is_absolute()
