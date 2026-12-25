@@ -26,6 +26,41 @@ fn ac10_every_code_is_in_the_doc() {
     }
 }
 
+fn doc_row(doc: &str, code: &str) -> String {
+    let key = format!("| `{code}` |");
+    doc.lines()
+        .find(|l| l.starts_with(&key))
+        .unwrap_or_else(|| panic!("{code} row missing"))
+        .to_string()
+}
+
+#[test]
+fn ac09_new_codes_have_status_and_exit_in_the_doc() {
+    let doc =
+        std::fs::read_to_string(common::workspace_root().join("docs/diagnostics.md")).unwrap();
+    for (code, status, exit) in [
+        ("SCHEMA_INVALID", "FAIL", "1"),
+        ("VERSION_UNSUPPORTED", "ERROR", "3"),
+        ("LIMIT_EXCEEDED", "ERROR", "3"),
+    ] {
+        let row = doc_row(&doc, code);
+        let cells: Vec<&str> = row.trim_matches('|').split('|').map(str::trim).collect();
+        assert_eq!(cells.len(), 4, "{row}");
+        assert_eq!(cells[2], format!("`{status}`"), "{row}");
+        assert_eq!(cells[3], exit, "{row}");
+    }
+}
+
+#[test]
+fn ac09_usage_error_row_is_unchanged() {
+    let doc =
+        std::fs::read_to_string(common::workspace_root().join("docs/diagnostics.md")).unwrap();
+    assert_eq!(
+        doc_row(&doc, "USAGE_ERROR"),
+        "| `USAGE_ERROR` | The flags or arguments of the command are wrong (no subcommand, an unknown subcommand or flag, `-v` together with `-q`). | `ERROR` | 2 |"
+    );
+}
+
 #[test]
 fn ac10_status_json_names() {
     let cases = [
