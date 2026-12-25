@@ -415,11 +415,25 @@ cargo run --locked -p site
 Open `target/site/index.html` in a browser. It works from `file://` and needs no network. The build empties
 `target/site` first and writes nothing else.
 
+The Architecture, Flows and Data pages are drawn from one small model file, `docs/architecture-model.toml`. It lists the
+elements, relationships, views and flows, and the groups of Markdown files that the Documents page shows. The component
+view takes its boxes and arrows from the Layer rules table of `architecture.md`. A broken relationship, a path that does
+not exist or a broken document link makes the command exit 1 and name the file.
+
+The command takes no output-folder option: the site always goes to `target/site`. `site --help` (or `-h`) prints the
+usage and exits 0. The exit codes:
+
+| Exit code | When |
+|---|---|
+| 0 | The site was built, or the usage was printed. |
+| 1 | The model or a document link is broken. Each error names its file. |
+| 2 | An argument other than `-h` or `--help` was given, the working folder is not the repository root, or `target/site` cannot be written. |
+
 Two checks a person runs before a merge:
 
-- **site console** (AC-03): open the six top pages and two document pages from `file://` in the current Firefox and
+- **site console**: open the six top pages and two document pages from `file://` in the current Firefox and
   Chromium with the network off. The console shows 0 errors, and the search on the Documents page filters the list.
-- **site timing** (NFR-01): run `cargo build --locked -p site`, then `time target/debug/site` from the repository root.
+- **site timing**: run `cargo build --locked -p site`, then `time target/debug/site` from the repository root.
   It takes under 10 s. Record the time in the pull request.
 
 ## Configuration
@@ -484,4 +498,4 @@ Without a provider and without a recorded reply, `propose` reports `LLM_NOT_CONF
 - `schemas/`: the JSON Schemas. Today: `cli-output-0.1.schema.json` (the output envelope) and
   `cli/version-0.1.schema.json` (the result of `--version`). The schemas of the other file formats and command outputs
   are planned.
-- `capabilities/`: the specification of what is built, one folder per capability (`cli-output`, `workspace`).
+- `capabilities/`: the specification of what is built, one folder per capability (`cli-output`, `project-site`, `workspace`).
