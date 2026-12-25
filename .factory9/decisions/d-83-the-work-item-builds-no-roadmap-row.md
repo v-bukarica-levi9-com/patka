@@ -1,5 +1,5 @@
 ---
-{id: D-80, title: The work item builds no roadmap row, status: decided, decision: The decision-id uniqueness test is built as a repository check with no roadmap row and no system spec criterion., decided_by: vedran.bukarica, date: '2026-12-25'}
+{id: D-83, title: The work item builds no roadmap row, status: decided, decision: The decision-id uniqueness test is built as a repository check with no roadmap row and no system spec criterion., decided_by: vedran.bukarica, date: '2026-12-25'}
 ---
 
 ## Reason
