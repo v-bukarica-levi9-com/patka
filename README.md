@@ -401,6 +401,11 @@ pnpm test
 pnpm build
 ```
 
+`cargo test --locked` also runs `decision_ids_are_unique` (in `crates/cli/tests/repo_files.rs`). It reads the `id` in the
+front matter of every `.md` file in `.factory9/decisions/` and fails when two files share an id, when a file has no
+`D-<number>` id, or when the folder has no `.md` file. Two branches that take the same next number add files with
+different names, so git reports no conflict. Run `ls .factory9/decisions` on `origin/main` before you pick a number.
+
 The macOS app is checked by hand against `docs/release/macos-app-checklist.md`. There is no CI file yet.
 
 ## Project site
