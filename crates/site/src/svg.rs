@@ -99,7 +99,7 @@ fn box_svg(b: &NodeBox, x: i32, y: i32) -> String {
     }
 }
 
-fn arrow_svg(a: &Arrow, pos: &BTreeMap<&str, (i32, i32)>) -> String {
+fn arrow_svg(a: &Arrow, pos: &BTreeMap<&str, (i32, i32)>, marker: &str) -> String {
     let (Some(f), Some(t)) = (pos.get(a.from.as_str()), pos.get(a.to.as_str())) else {
         return String::new();
     };
@@ -107,7 +107,7 @@ fn arrow_svg(a: &Arrow, pos: &BTreeMap<&str, (i32, i32)>) -> String {
     let (x2, y2) = (t.0 + BOX_W / 2, t.1 + BOX_H / 2);
     let (mx, my) = ((x1 + x2) / 2, (y1 + y2) / 2 - 4);
     format!(
-        "<line x1=\"{x1}\" y1=\"{y1}\" x2=\"{x2}\" y2=\"{y2}\" stroke=\"#555\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\"/>\
+        "<line x1=\"{x1}\" y1=\"{y1}\" x2=\"{x2}\" y2=\"{y2}\" stroke=\"#555\" stroke-width=\"1\" marker-end=\"url(#{marker})\"/>\
 <text x=\"{mx}\" y=\"{my}\" text-anchor=\"middle\" font-size=\"11\" fill=\"#333\">{}</text>",
         escape(&a.label)
     )
@@ -135,16 +135,17 @@ fn text_list(boxes: &[NodeBox], arrows: &[Arrow]) -> String {
 }
 
 /// An inline SVG diagram followed by a text list of every element and arrow.
-pub(crate) fn diagram(title: &str, boxes: &[NodeBox], arrows: &[Arrow]) -> String {
+pub(crate) fn diagram(view_id: &str, title: &str, boxes: &[NodeBox], arrows: &[Arrow]) -> String {
     let (pos, w, h) = layout(boxes);
+    let marker = format!("arrowhead-{}", escape(view_id));
     let mut s = format!(
         "<svg role=\"img\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {w} {h}\" width=\"{w}\" height=\"{h}\">\
-<title>{}</title><defs><marker id=\"arrowhead\" markerWidth=\"10\" markerHeight=\"8\" refX=\"9\" refY=\"4\" orient=\"auto\">\
+<title>{}</title><defs><marker id=\"{marker}\" markerWidth=\"10\" markerHeight=\"8\" refX=\"9\" refY=\"4\" orient=\"auto\">\
 <path d=\"M0,0 L10,4 L0,8 z\" fill=\"#555\"/></marker></defs>",
         escape(title)
     );
     for a in arrows {
-        s.push_str(&arrow_svg(a, &pos));
+        s.push_str(&arrow_svg(a, &pos, &marker));
     }
     for b in boxes {
         if let Some(&(x, y)) = pos.get(b.id.as_str()) {
@@ -186,15 +187,28 @@ mod tests {
     }
 
     #[test]
+    fn nfr04_marker_id_per_view() {
+        let (b, a) = sample();
+        let one = diagram("one", "T", &b, &a);
+        let two = diagram("two", "T", &b, &a);
+        assert!(one.contains("<marker id=\"arrowhead-one\""));
+        assert!(two.contains("<marker id=\"arrowhead-two\""));
+        assert!(one.contains("marker-end=\"url(#arrowhead-one)\""));
+        assert!(!one.contains("arrowhead-two"));
+        assert!(two.contains("marker-end=\"url(#arrowhead-two)\""));
+        assert!(!two.contains("arrowhead-one"));
+    }
+
+    #[test]
     fn same_input_same_bytes() {
         let (b, a) = sample();
-        assert_eq!(diagram("T", &b, &a), diagram("T", &b, &a));
+        assert_eq!(diagram("v", "T", &b, &a), diagram("v", "T", &b, &a));
     }
 
     #[test]
     fn title_role_and_link() {
         let (b, a) = sample();
-        let s = diagram("My title", &b, &a);
+        let s = diagram("v", "My title", &b, &a);
         assert!(s.contains("<svg role=\"img\""));
         assert!(s.contains("<title>My title</title>"));
         assert!(s.contains("<a href=\"a.html\">"));
@@ -205,18 +219,18 @@ mod tests {
     fn planned_dashed_and_text_built_labelled() {
         // AC-10, AC-11
         let (b, a) = sample();
-        let s = diagram("T", &b, &a);
+        let s = diagram("v", "T", &b, &a);
         assert_eq!(s.matches("stroke-dasharray").count(), 1);
         assert!(s.contains(">planned</text>"));
         assert!(s.contains(">built</text>"));
-        let only = diagram("T", &[nb("x", "X", "system", None, None)], &[]);
+        let only = diagram("v", "T", &[nb("x", "X", "system", None, None)], &[]);
         assert!(!only.contains("planned") && !only.contains("built"));
     }
 
     #[test]
     fn text_list_holds_all() {
         let (b, a) = sample();
-        let s = diagram("T", &b, &a);
+        let s = diagram("v", "T", &b, &a);
         let list = &s[s.find("</svg>").unwrap()..];
         for t in [
             "Alpha (built)",
@@ -230,7 +244,12 @@ mod tests {
 
     #[test]
     fn escapes_labels() {
-        let s = diagram("a<b", &[nb("x", "<script>", "system", None, None)], &[]);
+        let s = diagram(
+            "v",
+            "a<b",
+            &[nb("x", "<script>", "system", None, None)],
+            &[],
+        );
         assert!(!s.contains("<script>"));
         assert!(s.contains("&lt;script&gt;") && s.contains("<title>a&lt;b</title>"));
     }

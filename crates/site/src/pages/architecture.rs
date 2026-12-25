@@ -62,7 +62,7 @@ fn view_section(html: &mut String, ctx: &Context, v: &View) {
         "<section id=\"view-{}\"><h2>{}</h2>{}</section>",
         escape(&v.id),
         escape(&v.title),
-        svg::diagram(&v.title, &boxes, &arrows)
+        svg::diagram(&v.id, &v.title, &boxes, &arrows)
     );
 }
 

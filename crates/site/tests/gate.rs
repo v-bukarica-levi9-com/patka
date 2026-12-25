@@ -155,6 +155,11 @@ fn nfr04_top_pages() {
         let text = fs::read_to_string(t.path().join(page)).unwrap();
         assert!(text.contains("lang=\"en\""), "{page}: no lang");
         assert_eq!(text.matches("<h1").count(), 1, "{page}: h1 count");
+        let mut ids: Vec<String> = attrs(&text, "id").into_iter().map(|(_, v)| v).collect();
+        let total = ids.len();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), total, "{page}: duplicate id");
         let nav = &text[text.find("<nav").expect("nav")..text.find("</nav>").expect("nav end")];
         for target in TOP {
             assert!(
