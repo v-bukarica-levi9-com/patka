@@ -15,23 +15,33 @@ type Resolve<'a> = dyn FnMut(&str, usize) -> Link + 'a;
 
 /// The text of the first `# ` line outside code blocks.
 pub(crate) fn first_h1(body: &str) -> Option<String> {
-    let mut fence: Option<char> = None;
-    for line in body.lines() {
-        if let Some(f) = fence_of(line) {
-            fence = match fence {
-                None => Some(f),
-                Some(open) if open == f => None,
-                other => other,
-            };
-            continue;
-        }
-        if fence.is_none()
-            && let Some((1, text)) = heading_of(line)
-        {
-            return Some(text.to_string());
-        }
-    }
-    None
+    lines_outside_code(body)
+        .into_iter()
+        .find_map(|(_, line, code)| match heading_of(line) {
+            Some((1, text)) if !code => Some(text.to_string()),
+            _ => None,
+        })
+}
+
+/// Each line with its 1-based line number and whether it is inside a fenced code block (the fence
+/// lines count as code). A block opened by ``` closes only on ```, one opened by ~~~ only on ~~~.
+pub(crate) fn lines_outside_code(text: &str) -> Vec<(usize, &str, bool)> {
+    let mut open: Option<char> = None;
+    text.lines()
+        .enumerate()
+        .map(|(i, line)| {
+            let was_open = open.is_some();
+            if let Some(f) = fence_of(line) {
+                open = match open {
+                    None => Some(f),
+                    Some(o) if o == f => None,
+                    other => other,
+                };
+                return (i + 1, line, true);
+            }
+            (i + 1, line, was_open)
+        })
+        .collect()
 }
 
 /// The anchor id of a heading: lowercase letters and digits, spaces and `-` become `-`.
@@ -86,7 +96,7 @@ fn fence_of(line: &str) -> Option<char> {
     }
 }
 
-fn heading_of(line: &str) -> Option<(usize, &str)> {
+pub(crate) fn heading_of(line: &str) -> Option<(usize, &str)> {
     let hashes = line.chars().take_while(|&c| c == '#').count();
     if !(1..=6).contains(&hashes) {
         return None;
@@ -464,6 +474,16 @@ mod tests {
             Some("Yes".into())
         );
         assert_eq!(first_h1("text"), None);
+    }
+
+    #[test]
+    fn ac05_tilde_block_holding_backticks_keeps_heading_in_code() {
+        let text = "~~~\n```\n# H\n~~~\n# Real\n";
+        let lines = lines_outside_code(text);
+        let flags: Vec<bool> = lines.iter().map(|l| l.2).collect();
+        assert_eq!(flags, vec![true, true, true, true, false]);
+        assert_eq!(first_h1(text), Some("Real".into()));
+        assert_eq!(first_h1("~~~\n```\n# H\n"), None);
     }
 
     #[test]

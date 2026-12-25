@@ -78,19 +78,19 @@ type Part = (Option<&'static str>, String, usize);
 
 /// Cuts the four parts. `Err` lists the missing headings.
 fn parts(readme: &str) -> Result<Vec<Part>, Vec<&'static str>> {
-    let lines: Vec<(usize, &str, bool)> = fenced(readme);
+    let lines: Vec<(usize, &str, bool)> = markdown::lines_outside_code(readme);
     // Heading lines outside code: (index, line).
-    let find = |prefix: &str, text: &str| {
-        lines
-            .iter()
-            .position(|(_, l, code)| !code && *l == format!("{prefix}{text}"))
+    let heading = |i: usize| {
+        let (_, l, code) = lines[i];
+        if code { None } else { markdown::heading_of(l) }
     };
-    let next = |from: usize, prefixes: &[&str]| {
-        lines
-            .iter()
-            .skip(from)
-            .position(|(_, l, code)| !code && prefixes.iter().any(|p| l.starts_with(p)))
-            .map_or(lines.len(), |i| i + from)
+    let find = |level: usize, text: &str| {
+        (0..lines.len()).position(|i| heading(i).is_some_and(|(lv, t)| lv == level && t == text))
+    };
+    let next = |from: usize, ends: &dyn Fn(usize, &str) -> bool| {
+        (from..lines.len())
+            .find(|&i| heading(i).is_some_and(|(lv, t)| ends(lv, t)))
+            .unwrap_or(lines.len())
     };
     let cut = |start: usize, end: usize| -> (String, usize) {
         let text: Vec<&str> = lines[start..end].iter().map(|(_, l, _)| *l).collect();
@@ -100,22 +100,19 @@ fn parts(readme: &str) -> Result<Vec<Part>, Vec<&'static str>> {
     let mut result: Vec<Part> = Vec::new();
     let mut missing = Vec::new();
 
-    let first_h2 = next(0, &["## "]);
-    let start = usize::from(
-        lines
-            .first()
-            .is_some_and(|(_, l, c)| !c && l.starts_with("# ")),
-    );
+    let first_h2 = next(0, &|lv, _| lv == 2);
+    let start = usize::from(heading(0).is_some_and(|(lv, _)| lv == 1));
     let (t, n) = cut(start.min(first_h2), first_h2);
     result.push((None, t, n));
 
-    let sections: [(&'static str, &[&str], &str); 3] = [
-        ("People and systems", &["## "], "## "),
-        ("The language", &["## ", "### "], "## "),
-        ("Status", &["### The plan"], "## "),
+    type Ends = &'static dyn Fn(usize, &str) -> bool;
+    let sections: [(&'static str, Ends); 3] = [
+        ("People and systems", &|lv, _| lv == 2),
+        ("The language", &|lv, _| lv == 2 || lv == 3),
+        ("Status", &|lv, t| lv == 3 && t == "The plan"),
     ];
-    for (name, ends, prefix) in sections {
-        match find(prefix, name) {
+    for (name, ends) in sections {
+        match find(2, name) {
             Some(i) => {
                 let end = next(i + 1, ends);
                 let (t, n) = cut(i + 1, end);
@@ -129,23 +126,6 @@ fn parts(readme: &str) -> Result<Vec<Part>, Vec<&'static str>> {
     } else {
         Err(missing)
     }
-}
-
-/// Each line with its 1-based file line and whether it is inside a fenced code block
-/// (the fence lines count as code).
-fn fenced(text: &str) -> Vec<(usize, &str, bool)> {
-    let mut inside = false;
-    text.lines()
-        .enumerate()
-        .map(|(i, l)| {
-            let fence = l.trim_start().starts_with("```") || l.trim_start().starts_with("~~~");
-            let code = inside || fence;
-            if fence {
-                inside = !inside;
-            }
-            (i + 1, l, code)
-        })
-        .collect()
 }
 
 #[cfg(test)]
@@ -166,7 +146,7 @@ mod tests {
     }
 
     #[test]
-    fn four_parts_in_order_and_plan_absent() {
+    fn ac15_four_parts_in_order_and_plan_absent() {
         let h = html(README_TEXT).unwrap();
         let at = |s: &str| h.find(s).unwrap_or_else(|| panic!("{s}"));
         assert!(!h.contains("Title"));
@@ -178,11 +158,38 @@ mod tests {
     }
 
     #[test]
-    fn each_missing_heading_is_named() {
+    fn ac15_each_missing_heading_is_named() {
         for name in ["People and systems", "The language", "Status"] {
             let text = README_TEXT.replace(&format!("## {name}\n"), "");
             assert_eq!(parts(&text).err().unwrap(), vec![name]);
         }
+    }
+
+    #[test]
+    fn ac15_heading_inside_tilde_block_with_backticks_is_not_found() {
+        let text = README_TEXT.replace("## Status\n", "~~~\n```\n## Status\n~~~\n");
+        assert_eq!(parts(&text).err().unwrap(), vec!["Status"]);
+    }
+
+    #[test]
+    fn ac15_missing_section_error_line() {
+        let dir = std::env::temp_dir().join(format!("site-overview-ac15-{}", std::process::id()));
+        let site = dir.join("site");
+        std::fs::create_dir_all(&dir).unwrap();
+        let text = README_TEXT.replace("## People and systems\n", "");
+        std::fs::write(dir.join("README.md"), text).unwrap();
+        let ctx = sources::tests::ctx(&dir, &[]);
+        let (mut out, mut errs) = (Output::default(), Errors::default());
+        render(&ctx, &mut out, &mut errs);
+        let errors = errs.into_sorted();
+        assert_eq!(errors.len(), 1);
+        assert_eq!(
+            errors[0].to_string(),
+            "README.md: missing section 'People and systems'"
+        );
+        assert_eq!(out.write_to(&site).unwrap(), 0);
+        assert!(!site.join("index.html").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
