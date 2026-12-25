@@ -48,15 +48,6 @@ pub fn page(depth: usize, title: &str, body: &str) -> String {
     )
 }
 
-/// The body of a page whose content comes with the architecture model.
-pub fn planned_page(title: &str) -> String {
-    page(
-        0,
-        title,
-        "<p>Planned: this page comes with the architecture model.</p>",
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
