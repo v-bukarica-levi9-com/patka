@@ -2,7 +2,7 @@
 code:
   levi9-demo/test-domain/patak:
     sources: [Cargo.toml, Cargo.lock, rust-toolchain.toml, .dockerignore, deny.toml, README.md, architecture.md, .devcontainer/*, crates/*/Cargo.toml, crates/model/src/*.rs, crates/validate/src/lib.rs, crates/render/src/lib.rs, crates/cli/tests/layering.rs, crates/cli/tests/repo_files.rs, crates/cli/tests/devcontainer.rs, crates/cli/tests/supply_chain.rs, crates/cli/tests/common/mod.rs, crates/cli/tests/scripts_doctor.rs, crates/cli/tests/scripts_setup.rs, crates/cli/tests/scripts_run_check.rs, scripts/*]
-    based_on: f852d3d9ea5a1efb98585227779569bb7a2beec1
+    based_on: 9bbe521b380ed79dfac334543b5be3c1abf61bcc
 ---
 
 # workspace
@@ -11,7 +11,7 @@ The Rust code of the project is one Cargo workspace with a fixed set of crates, 
 
 ## Requirements
 
-- **WS-01**: The Rust code is one Cargo workspace with the crates `model`, `validate`, `render`, `interp`, `codegen`, `contract`, `testgen`, `verify`, `evidence`, `agent` and `cli` under `crates/`. It builds with `cargo build --locked --workspace`.
+- **WS-01**: The Rust code is one Cargo workspace with the crates `model`, `validate`, `render`, `interp`, `codegen`, `contract`, `testgen`, `verify`, `evidence`, `agent`, `cli` and `site` under `crates/`. It builds with `cargo build --locked --workspace`. `site` is the project-site generator and uses no other workspace crate.
 - **WS-02**: A layering test reads `cargo metadata` and fails on any workspace-internal dependency (normal, build or dev) that the Layer rules table of `architecture.md` does not allow, and on a workspace crate that has no row there. The rows of `wasm` and `app` are checked once those crates exist.
 - **WS-03**: The sources of `model`, `validate` and `render` contain no `std::fs`, `std::process` or `std::net` outside comments, written as a path, inside a `std::{...}` group, or through `std::*`. A source check fails on any of them.
 - **WS-04**: `rust-toolchain.toml` pins one exact stable Rust version with rustfmt and clippy, and `Cargo.lock` is committed and tracked by git.
