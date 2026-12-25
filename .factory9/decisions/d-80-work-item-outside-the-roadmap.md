@@ -1,5 +1,5 @@
 ---
-{id: D-77, title: Work item outside the roadmap, status: decided, decision: The project-site generator is built as a developer tool with no roadmap row and no system spec criterion., decided_by: vedran.bukarica, date: '2026-12-25'}
+{id: D-80, title: Work item outside the roadmap, status: decided, decision: The project-site generator is built as a developer tool with no roadmap row and no system spec criterion., decided_by: vedran.bukarica, date: '2026-12-25'}
 ---
 
 ## Reason
