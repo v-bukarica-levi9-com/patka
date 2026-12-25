@@ -10,13 +10,13 @@ Run it from the repository root. It takes no other arguments.";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match args.first().map(String::as_str) {
-        None => {}
-        Some("-h" | "--help") if args.len() == 1 => {
-            println!("{USAGE}");
-            return ExitCode::SUCCESS;
-        }
-        Some(other) => return fail(2, &format!("unknown argument '{other}'")),
+    let is_help = |a: &String| a == "-h" || a == "--help";
+    if args.len() == 1 && is_help(&args[0]) {
+        println!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
+    if let Some(other) = args.iter().find(|a| !is_help(a)).or(args.get(1)) {
+        return fail(2, &format!("unknown argument '{other}'"));
     }
     let cwd = match std::env::current_dir() {
         Ok(p) => p,

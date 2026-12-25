@@ -50,8 +50,16 @@ fn ac19_help_prints_usage_and_exits_0() {
 fn ac19_help_with_extra_argument_is_unknown() {
     let t = TempDir::new("help-extra");
     fs::create_dir_all(t.path()).unwrap();
-    let o = run(t.path(), &["--help", "x"]);
-    assert_eq!(o.status.code(), Some(2));
+    let cases: [(&[&str], &str); 3] = [
+        (&["--help", "x"], "site: unknown argument 'x'"),
+        (&["-h", "-h"], "site: unknown argument '-h'"),
+        (&["x", "--help"], "site: unknown argument 'x'"),
+    ];
+    for (args, line) in cases {
+        let o = run(t.path(), args);
+        assert_eq!(o.status.code(), Some(2), "{args:?}");
+        assert!(stderr(&o).contains(line), "{args:?}: {}", stderr(&o));
+    }
 }
 
 #[test]
