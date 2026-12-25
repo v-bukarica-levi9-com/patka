@@ -115,6 +115,59 @@ pub fn envelope_schema() -> Validator {
     compile("schemas/cli-output-0.1.schema.json")
 }
 
+/// The compiled graph schema `schemas/graph-0.1.schema.json` (the file exists from T7 on).
+pub fn graph_schema() -> Validator {
+    compile("schemas/graph-0.1.schema.json")
+}
+
+/// The JSON block of the specification, lines 96-318 of the Markdown file (the fence is line 96).
+pub fn md_example_graph() -> serde_json::Value {
+    let path = workspace_root().join("Algorithm_Language_Project_Specification.md");
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines[95], "~~~json", "the example block moved");
+    assert_eq!(lines[318], "~~~", "the example block moved");
+    serde_json::from_str(&lines[96..318].join("\n")).expect("the example block is JSON")
+}
+
+/// The example graph `examples/sum.graph.json`.
+pub fn example_graph() -> serde_json::Value {
+    let path = workspace_root().join("examples/sum.graph.json");
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+    serde_json::from_str(&text).unwrap_or_else(|e| panic!("{path:?}: {e}"))
+}
+
+/// Set the value at the JSON pointer; panics with the pointer when it does not resolve.
+pub fn set_at(value: &mut serde_json::Value, pointer: &str, new: serde_json::Value) {
+    *value
+        .pointer_mut(pointer)
+        .unwrap_or_else(|| panic!("pointer does not resolve: {pointer}")) = new;
+}
+
+/// Remove the object member or array item at the JSON pointer; panics with the pointer when it
+/// does not resolve.
+pub fn remove_at(value: &mut serde_json::Value, pointer: &str) {
+    let (parent, last) = pointer
+        .rsplit_once('/')
+        .unwrap_or_else(|| panic!("pointer does not resolve: {pointer}"));
+    let last = last.replace("~1", "/").replace("~0", "~");
+    let target = value
+        .pointer_mut(parent)
+        .unwrap_or_else(|| panic!("pointer does not resolve: {pointer}"));
+    let removed = match target {
+        serde_json::Value::Object(m) => m.remove(&last).is_some(),
+        serde_json::Value::Array(a) => match last.parse::<usize>() {
+            Ok(i) if i < a.len() => {
+                a.remove(i);
+                true
+            }
+            _ => false,
+        },
+        _ => false,
+    };
+    assert!(removed, "pointer does not resolve: {pointer}");
+}
+
 /// The compiled result schema `schemas/cli/version-0.1.schema.json`.
 pub fn version_result_schema() -> Validator {
     compile("schemas/cli/version-0.1.schema.json")
