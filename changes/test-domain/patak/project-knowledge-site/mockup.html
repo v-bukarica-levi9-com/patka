@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>patka project site</title>
+<style>
+/* Look sources: the repository has no DESIGN.md and no user interface yet (no HTML, CSS or layout file exists), so the
+   look is plain and neutral as /factory-work-item/spec.md:347 (A-09) says: one shared inline stylesheet, system fonts,
+   a top navigation bar that lists the six pages, keyboard and WCAG direction (NFR-04, spec.md:252).
+   body: spec.md:347 (system fonts) | menu: spec.md:347 (top bar, six pages) | links, buttons, form fields, tables,
+   panels: no source file exists; neutral defaults, nothing taken from a brand. */
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1a1a1a;background:#fff}
+a{color:#0b5cad}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #0b5cad;outline-offset:2px}
+.review{background:#222;color:#fff;padding:.5rem 1rem;font-size:.8rem}
+.review div{display:flex;flex-wrap:wrap;gap:.25rem .5rem;align-items:center;margin:.25rem 0}
+.review b{min-width:7.5rem}
+.review button{font:inherit;background:#fff;color:#1a1a1a;border:1px solid #fff;padding:.15rem .5rem;cursor:pointer}
+.review button[aria-pressed=true]{background:#ffd54a;border-color:#ffd54a;font-weight:700}
+header.site{border-bottom:1px solid #ccc;padding:.5rem 1rem;background:#f5f5f5}
+header.site strong{display:block}
+nav ul{list-style:none;margin:.25rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:.25rem 1rem}
+nav a{display:inline-block;padding:.25rem 0;color:#0b5cad}
+nav a[aria-current=page]{color:#1a1a1a;font-weight:700;text-decoration:none;border-bottom:3px solid #1a1a1a}
+main{max-width:64rem;margin:0 auto;padding:1rem}
+h1{font-size:1.75rem;margin:.5rem 0 1rem}
+h2{font-size:1.3rem;margin:1.5rem 0 .5rem}
+h3{font-size:1.1rem}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;margin:.5rem 0}
+th,td{border:1px solid #ccc;padding:.35rem .5rem;text-align:left;vertical-align:top}
+th{background:#f0f0f0}
+code,pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em}
+pre{background:#f5f5f5;border:1px solid #ccc;padding:.75rem;overflow-x:auto}
+.panel{border:1px solid #ccc;padding:.75rem 1rem;margin:.75rem 0}
+.err{border-color:#8a1c1c;background:#fff5f5}
+.tag{display:inline-block;border:1px solid #1a1a1a;padding:0 .4rem;font-size:.8rem;font-weight:700}
+.tag.planned{border-style:dashed;color:#444}
+.tag.built{background:#1a1a1a;color:#fff}
+.muted{color:#555}
+.search{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:.5rem 0}
+input[type=search]{font:inherit;padding:.4rem .5rem;border:1px solid #555;min-width:min(20rem,100%)}
+.docs ul{padding-left:1.25rem}
+.focus{outline:3px solid #0b5cad;background:#eef5fc}
+.entry{border:1px solid #ccc;padding:.5rem 1rem;margin:.5rem 0}
+.entry dl{margin:.25rem 0;display:grid;grid-template-columns:7rem 1fr;gap:.1rem .5rem}
+.entry dt{font-weight:700}.entry dd{margin:0}
+svg{max-width:100%;height:auto;border:1px solid #ccc;background:#fff}
+svg text{font:12px system-ui,sans-serif;fill:#1a1a1a}
+svg a:focus-visible rect{stroke:#0b5cad;stroke-width:4}
+ol.steps{padding-left:1.25rem}ol.steps li{margin:.5rem 0;padding:.5rem}
+.fm th{width:10rem}
+@media (max-width:40rem){.entry dl{grid-template-columns:1fr}h1{font-size:1.4rem}}
+</style>
+</head>
+<body>
+<div class="review" role="region" aria-label="Review bar">
+ <div><b>Overview</b>
+  <button data-screen="Overview" data-state="filled">filled</button>
+  <button data-screen="Overview" data-state="missing README section (the build fails">missing README section (the build fails</button>
+  <button data-screen="Overview" data-state="no page)">no page)</button></div>
+ <div><b>Architecture</b>
+  <button data-screen="Architecture" data-state="filled">filled</button>
+  <button data-screen="Architecture" data-state="element planned">element planned</button>
+  <button data-screen="Architecture" data-state="element built">element built</button>
+  <button data-screen="Architecture" data-state="planned page (after slice 1 only)">planned page (after slice 1 only)</button></div>
+ <div><b>Flows</b>
+  <button data-screen="Flows" data-state="filled">filled</button>
+  <button data-screen="Flows" data-state="step planned">step planned</button>
+  <button data-screen="Flows" data-state="step built">step built</button>
+  <button data-screen="Flows" data-state="planned page (after slice 1 only)">planned page (after slice 1 only)</button></div>
+ <div><b>Data</b>
+  <button data-screen="Data" data-state="schema present">schema present</button>
+  <button data-screen="Data" data-state="schema planned">schema planned</button>
+  <button data-screen="Data" data-state="planned page (after slice 1 only)">planned page (after slice 1 only)</button></div>
+ <div><b>Progress</b>
+  <button data-screen="Progress" data-state="filled">filled</button></div>
+ <div><b>Documents</b>
+  <button data-screen="Documents" data-state="filled">filled</button>
+  <button data-screen="Documents" data-state="filtered">filtered</button>
+  <button data-screen="Documents" data-state="no match">no match</button>
+  <button data-screen="Documents" data-state="JavaScript off">JavaScript off</button></div>
+ <div><b>Document page</b>
+  <button data-screen="Document page" data-state="with front matter">with front matter</button>
+  <button data-screen="Document page" data-state="without front matter">without front matter</button>
+  <button data-screen="Document page" data-state="empty document">empty document</button></div>
+</div>
+
+<header class="site">
+ <strong>patka project site</strong>
+ <nav aria-label="Pages"><ul id="nav">
+  <li><a href="#" data-go="Overview">Overview</a></li>
+  <li><a href="#" data-go="Architecture">Architecture</a></li>
+  <li><a href="#" data-go="Flows">Flows</a></li>
+  <li><a href="#" data-go="Data">Data</a></li>
+  <li><a href="#" data-go="Progress">Progress</a></li>
+  <li><a href="#" data-go="Documents">Documents</a></li>
+ </ul></nav>
+</header>
+
+<main id="main">
+
+<!-- OVERVIEW -->
+<section data-screen="Overview" hidden>
+ <div data-state="filled" hidden>
+  <h1>patka: a language and toolchain for algorithms with native compilation</h1>
+  <p>A user, or an AI agent working from a prompt, describes an algorithm. The toolchain turns it into a versioned, typed JSON graph, shows it as a block diagram, and compiles it to optimized native code. For each algorithm it generates checks from a behaviour contract, runs them, and writes an evidence package with an overall <code>PASS</code> or <code>FAIL</code>.</p>
+  <p>It is for people who design small algorithms with an AI agent, and for pipelines that call a command-line tool and read its JSON result. The main pipeline user is the client's Software Factory (see "People and systems" below). Building the Software Factory itself is not part of this project.</p>
+  <h2>People and systems</h2>
+  <ul>
+   <li><strong>The client</strong> is the organisation that ordered this project. It owns the Software Factory and decides the open items listed under "Status". The project owner is the team <code>patka</code>.</li>
+   <li><strong>The Software Factory</strong> is the client's existing system that manages software development. It calls this toolchain's CLI with command-line arguments and reads one JSON object from stdout and the exit code.</li>
+   <li><strong>A work item</strong> is one planned unit of work on this project. This project has 30 of them, numbered <code>001</code> to <code>030</code>.</li>
+  </ul>
+  <h2>The language</h2>
+  <ul>
+   <li>Types: <code>i64</code> and <code>bool</code>.</li>
+   <li>Operations: constants, <code>+ - * / %</code>, negation, comparisons, bool operators, direct calls between functions.</li>
+   <li>Control flow: <code>br</code>, <code>condbr</code>, <code>ret</code>. Loops are built from back edges.</li>
+   <li>Arithmetic is checked. Overflow gives <code>ArithmeticOverflow</code>, and a zero divisor gives <code>DivisionByZero</code>.</li>
+   <li>Not in the language: recursion, dynamic memory, pointers, networking, I/O, floating point.</li>
+  </ul>
+  <h2>Status</h2>
+  <p><strong>Only the foundation is built.</strong> The Cargo workspace, the Dev Container and the <code>alg</code> command-line skeleton work. The skeleton has two calls: <code>alg --version</code> and <code>alg --help</code>. Every other command is planned and does not work yet.</p>
+  <p><strong>Built: <span class="built-count"></span></strong> &middot; <a href="#" data-go="Progress">see the roadmap rows</a></p>
+  <h2>More pages</h2>
+  <ul>
+   <li><a href="#" data-go="Architecture">Architecture</a></li>
+   <li><a href="#" data-go="Flows">Flows</a></li>
+   <li><a href="#" data-go="Data">Data</a></li>
+   <li><a href="#" data-go="Progress">Progress</a></li>
+   <li><a href="#" data-go="Documents">Documents</a></li>
+  </ul>
+ </div>
+ <div data-state="missing README section (the build fails" hidden>
+  <h1>Build failed: no Overview page</h1>
+  <p>The command stops. These lines are written to stderr, and the exit code is 1.</p>
+  <pre class="panel err">$ cargo run --locked -p site
+README.md: missing section 'People and systems'
+site: 1 errors</pre>
+ </div>
+ <div data-state="no page)" hidden>
+  <h1>Build failed: no Overview page</h1>
+  <p>The folder <code>target/site/</code> holds no <code>index.html</code>.</p>
+  <pre class="panel err">$ cargo run --locked -p site
+README.md: missing section 'Status'
+site: 1 errors
+$ ls target/site/index.html
+ls: cannot access 'target/site/index.html': No such file or directory</pre>
+ </div>
+</section>
+
+<!-- ARCHITECTURE -->
+<section data-screen="Architecture" hidden>
+ <div data-state="planned page (after slice 1 only)" hidden>
+  <h1>Architecture</h1>
+  <p>Planned: this page comes with the architecture model.</p>
+ </div>
+ <div data-state="filled element planned element built" id="arch-body" hidden>
+  <h1>Architecture</h1>
+  <p>Built: <span class="built-count"></span></p>
+  <h2>Context view</h2>
+  <div class="scroll" id="v-context"></div>
+  <h2>Container view</h2>
+  <div class="scroll" id="v-container"></div>
+  <h2 id="component-view">Component view: the CLI crates</h2>
+  <p class="muted">Boxes and arrows come from the Layer rules table of <code>architecture.md</code>. An arrow points from a crate to a crate it may use.</p>
+  <div class="scroll" id="v-component"></div>
+  <h2>Elements</h2>
+  <div id="entries"></div>
+ </div>
+</section>
+
+<!-- FLOWS -->
+<section data-screen="Flows" hidden>
+ <div data-state="planned page (after slice 1 only)" hidden>
+  <h1>Flows</h1>
+  <p>Planned: this page comes with the architecture model.</p>
+ </div>
+ <div data-state="filled step planned step built" id="flow-body" hidden>
+  <h1>Flows</h1>
+  <h2>Pipeline</h2>
+  <ol class="steps" id="steps"></ol>
+ </div>
+</section>
+
+<!-- DATA -->
+<section data-screen="Data" hidden>
+ <div data-state="planned page (after slice 1 only)" hidden>
+  <h1>Data</h1>
+  <p>Planned: this page comes with the architecture model.</p>
+ </div>
+ <div data-state="schema present schema planned" id="data-body" hidden>
+  <h1>Data</h1>
+  <h2>Graph</h2><div id="d-graph"></div>
+  <h2>Contract</h2>
+  <p><span class="tag planned">planned</span> Built by roadmap row <a href="#" data-row="007">007</a>. The format is described in the README section <a href="#">The behaviour contract</a>.</p>
+  <h2>Evidence manifest</h2>
+  <p><span class="tag planned">planned</span> Built by roadmap row <a href="#" data-row="012">012</a>. The format is described in the README section <a href="#">Statuses and checks</a>.</p>
+  <h2>Files in schemas/</h2>
+  <ul id="schema-files"></ul>
+ </div>
+</section>
+
+<!-- PROGRESS -->
+<section data-screen="Progress" hidden>
+ <div data-state="filled" hidden>
+  <h1>Progress</h1>
+  <p><strong>Built: <span class="built-count"></span></strong></p>
+  <div class="scroll"><table>
+   <caption class="muted" style="text-align:left">Roadmap rows in id order</caption>
+   <thead><tr><th>Id</th><th>Feature</th><th>Intent</th><th>Depends on</th><th>Acceptance criteria</th><th>State</th></tr></thead>
+   <tbody id="rows"></tbody>
+  </table></div>
+ </div>
+</section>
+
+<!-- DOCUMENTS -->
+<section data-screen="Documents" hidden>
+ <div data-state="filled filtered no-match js-off" id="docs-body" hidden>
+  <h1>Documents</h1>
+  <form class="search" id="searchform" role="search" onsubmit="return false">
+   <label for="q">Search by title</label>
+   <input id="q" type="search" autocomplete="off">
+  </form>
+  <p id="nomatch" role="status" hidden>No document matches</p>
+  <div class="docs" id="doclist"></div>
+ </div>
+</section>
+
+<!-- DOCUMENT PAGE -->
+<section data-screen="Document page" hidden>
+ <div data-state="with front matter" hidden>
+  <p><a href="#" data-go="Documents">&larr; Documents</a> &middot; Decisions</p>
+  <h1>D-31 Foundation: code layout and layers</h1>
+  <table class="fm"><caption class="muted" style="text-align:left">Front matter</caption>
+   <tbody><tr><th>title</th><td>D-31 Foundation: code layout and layers</td></tr>
+   <tr><th>status</th><td>accepted</td></tr>
+   <tr><th>id</th><td>d-31</td></tr></tbody></table>
+  <h2>Decision</h2>
+  <p>The Rust code is one Cargo workspace. Crates live in <code>crates/&lt;name&gt;</code>, and each depends only toward <code>model</code>. See <a href="#" data-doc="architecture">architecture.md</a> and the <a href="#">layering test</a>.</p>
+  <ul><li>One crate per layer.</li><li>The layering test fails on a dependency that the table does not allow.</li></ul>
+  <table><thead><tr><th>Layer</th><th>May use</th></tr></thead><tbody><tr><td>Model</td><td>nothing in the workspace</td></tr><tr><td>Validation</td><td>model</td></tr></tbody></table>
+  <pre><code>cargo test --locked</code></pre>
+ </div>
+ <div data-state="without front matter" hidden>
+  <p><a href="#" data-go="Documents">&larr; Documents</a> &middot; ADRs</p>
+  <h1>Use Rust for the toolchain core and the CLI</h1>
+  <h2 id="decision">Decision</h2>
+  <p>The toolchain core and the CLI are written in <em>Rust</em>. The <code>alg</code> command prints one JSON object per command.</p>
+  <h2>Consequences</h2>
+  <ul><li>One toolchain for all crates.</li><li>The IDE is a separate TypeScript project.</li></ul>
+  <pre><code>```mermaid
+graph TD; cli --&gt; model</code></pre>
+  <p class="muted">A mermaid block is shown as code.</p>
+ </div>
+ <div data-state="empty document" hidden>
+  <p><a href="#" data-go="Documents">&larr; Documents</a> &middot; ADRs</p>
+  <h1>empty</h1>
+  <p>This document is empty.</p>
+ </div>
+</section>
+</main>
+
+<script>
+var ROWS=[
+["001","workspace-foundation","Give every later row a building, linted, layered Rust workspace, a Dev Container matching the factory workers, and the CLI output envelope.",[],"AC-01, AC-02, AC-03"],
+["002","graph-schema-and-semantics","Fix schema 0.1, its versions and its size limits, so that every tool reads the same model (WP-01).",["001"],"AC-04, AC-05, AC-06, AC-07"],
+["003","validator","Reject invalid graphs with stable codes and element IDs before anything compiles (WP-02, REQ-06).",["002"],"AC-08, AC-09, AC-10, AC-11"],
+["004","reference-interpreter","Give an independent executable semantics that checks translation and computes corpus expectations (WP-05).",["002"],"AC-12, AC-13, AC-14"],
+["005","static-render","Show operations, control flow, typed data edges and calls linked to element IDs (WP-02, REQ-02).",["002"],"AC-15, AC-16"],
+["006","backend-spike","Choose LLVM or Cranelift by measurement before the compiler is built, and check A-01 and A-06 (WP-08a).",["004"],"AC-17, AC-18"],
+["007","contract-schema","Express the intended behaviour independently of the implementation (WP-04, REQ-09).",["002"],"AC-19, AC-20, AC-21"],
+["008","test-generator","Generate reproducible cases and coverage targets from the contract and the graph (WP-04, REQ-10).",["003","007"],"AC-22, AC-23, AC-24"],
+["009","native-compiler-linux-arm64","Compile a valid graph to a runnable Linux ARM64 artifact in both modes (WP-03, REQ-07, REQ-08).",["003","006","010"],"AC-25, AC-26, AC-27, AC-28"],
+["010","sandboxed-runner","Run untrusted executions with time and memory limits, no network and cleanup, with D-25 statuses (NFR-02).",["001"],"AC-29, AC-30, AC-31"],
+["011","verify-checks","Run the mandatory checks and aggregate a status that never passes on FAIL, UNKNOWN or NOT_RUN (WP-05, REQ-11, REQ-13).",["004","008","009"],"AC-32, AC-33, AC-34, AC-35, AC-36, AC-37, AC-86"],
+["012","evidence-manifest","Store provenance that lets a failed check be reproduced and detects any later change (WP-05, REQ-12).",["011"],"AC-38, AC-39, AC-40"],
+["013","change-review","Let any agent or user propose graph and contract changes that are reviewed separately and accepted explicitly (WP-06, REQ-14).",["003","007"],"AC-41, AC-42, AC-43"],
+["014","agent-propose","Turn a prompt into a proposed graph, a draft contract, a diagram and ambiguities, reproducibly through recorded replies (WP-06, REQ-01).",["005","013"],"AC-44, AC-45, AC-46"],
+["015","llm-provider-adapter","Call the client's LLM provider safely, with a timeout, retry and no key leak. Waits for D-21.",["014"],"AC-47, AC-48"],
+["016","cli-e2e-linux","Prove the section 12 scenario and RS-01 to RS-08 end to end with the built CLI on the factory platform.",["012","014"],"AC-49, AC-50"],
+["017","wasm32-target","Compile to a wasm32 module and verify it in a limited embedded runtime (D-50, D-65).",["016"],"AC-51, AC-52, AC-53"],
+["018","macos-arm64-target","Build and accept Mach-O artifacts on the release platform (D-11). Needs the macOS ARM64 machine (D-47, D-48).",["016"],"AC-54, AC-55"],
+["019","windows-x86-64-target","Build the Windows CLI and compile, link and verify Windows artifacts on a Windows machine, linking with the user's installed MSVC Build Tools and Windows SDK (D-64). Needs the machine (D-47, D-48).",["016"],"AC-56, AC-57, AC-58, AC-85"],
+["020","performance-report","Measure compile time, run time and size against hand-written C, with no thresholds (WP-07, REQ-15).",["017"],"AC-59, AC-60"],
+["021","ide-foundation","Set up the TypeScript IDE project with gates and types generated from the schemas (D-56, D-58, D-66).",["002"],"AC-61, AC-62"],
+["022","browser-core","Run validate and render in the webview through Wasm, with the same results as the CLI (D-55, D-66). Checks A-02.",["003","005","021"],"AC-63, AC-64"],
+["023","svg-editor-prototype","Prove that the custom SVG editor can draw the reference graphs before the IDE rows (D-13, D-57).",["022"],"AC-65"],
+["024","tauri-app-shell","Give the IDE a secure desktop shell that loads and saves files inside the project folder (D-62, D-67, D-61). Checks A-03.",["022","023"],"AC-66, AC-67, AC-68"],
+["025","svg-editor-editing","Let the user draw, connect, edit and save diagrams, with each change validated (D-19, D-57, REQ-03).",["023","024"],"AC-69, AC-70, AC-71"],
+["026","ide-agent-panel","Prompt the agent from the IDE and review graph and contract changes separately (D-20, REQ-14).",["014","025"],"AC-72, AC-73"],
+["027","ide-compile-verify-evidence","Generate tests, compile, run, verify and view the evidence from the IDE through the same core code as the CLI (D-62, D-67).",["012","025"],"AC-74, AC-75"],
+["028","ide-e2e","Prove section 12 through the IDE and check the real app (D-59, D-60). Checks A-04.",["026","027"],"AC-76, AC-77, AC-78"],
+["029","release-acceptance","Accept the release candidate on the macOS and Windows machines, with their performance reports and the owner's sign-off (target). Needs D-47 and D-48.",["018","019","020","028"],"AC-79, AC-80, AC-81, AC-82"],
+["030","release-packaging-and-signing","Publish signed release assets that users and the Software Factory can download (target). Needs D-48 and D-69.",["029"],"AC-83, AC-84"]
+];
+var BUILT={"001":1};
+var N=ROWS.length, B=Object.keys(BUILT).length;
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function tag(b){return '<span class="tag '+(b?'built':'planned')+'">'+(b?'built':'planned')+'</span>'}
+function rowLinks(a){return a.map(function(r){return '<a href="#" data-row="'+r+'">'+r+'</a>'}).join(", ")||"-"}
+var els=document.querySelectorAll(".built-count");
+for(var i=0;i<els.length;i++)els[i].textContent="Built: "+B+" of "+N;
+
+/* progress */
+document.getElementById("rows").innerHTML=ROWS.map(function(r){
+ return '<tr id="row-'+r[0]+'"><td>'+r[0]+'</td><td>'+esc(r[1])+'</td><td>'+esc(r[2])+'</td><td>'+rowLinks(r[3])+'</td><td>'+r[4]+'</td><td>'+tag(BUILT[r[0]])+'</td></tr>';
+}).join("");
+
+/* model */
+var E=[
+["developer","Developer or agent","person","A person or an AI agent that describes algorithms and reads results.","",[]],
+["factory","Software Factory","external","The client's system. It calls the CLI and reads one JSON object and the exit code.","",[]],
+["patka","patka toolchain","system","The language and toolchain for algorithms with native compilation.","",[]],
+["workspace","Cargo workspace","container","The Rust crates of the toolchain, one folder each.","crates/",["001"]],
+["ide","Desktop IDE","container","The desktop IDE with a block diagram editor.","",["021"]],
+["cli","alg CLI","component","The command-line binary. Prints one JSON object per command.","crates/cli/",["001"]],
+["site","Project site generator","component","Builds this site from the repository files.","crates/site/",[]],
+["model","Model","component","Graph types and shared names.","crates/model/",["002"]],
+["validate","Validation","component","Rejects invalid graphs with stable codes.","crates/validate/",["003"]],
+["render","Rendering","component","Draws a graph as a block diagram.","crates/render/",["005"]],
+["interp","Reference interpreter","component","Independent executable semantics.","crates/interp/",["004"]],
+["contract","Contract","component","Behaviour contract and its evaluator.","crates/contract/",["007"]],
+["codegen","Code generation","component","Compiles a valid graph to native code.","crates/codegen/",["009"]],
+["testgen","Test generation","component","Generates cases from the contract and the graph.","crates/testgen/",["008"]],
+["verify","Verification","component","Runs the mandatory checks.","crates/verify/",["011"]],
+["evidence","Evidence","component","Writes and checks the evidence package.","crates/evidence/",["012"]],
+["agent","Agent","component","Turns a prompt into a proposed graph and contract.","crates/agent/",["014"]],
+["wasm","Browser core","component","Validate and render in the webview through Wasm.","",["022"]],
+["app","Desktop app, native side","component","The Tauri side of the IDE.","",["024"]]
+];
+var EM={};E.forEach(function(e){EM[e[0]]=e});
+function isBuilt(e,set){var r=e[5];if(r.length)return r.every(function(x){return set[x]});return !!e[4]}
+function hasState(e){return e[2]=="container"||e[2]=="component"}
+var USE={validate:["model"],render:["model"],interp:["model"],contract:["model"],codegen:["model","validate"],testgen:["model","validate","contract"],verify:["model","validate","interp","contract","testgen"],evidence:["model","verify"],agent:["model","validate","render","contract"],wasm:["model","validate","render"],model:[],site:[]};
+var CORE=["model","validate","render","interp","contract","codegen","testgen","verify","evidence","agent"];
+USE.cli=CORE.slice();USE.app=CORE.slice();
+
+function draw(id,title,boxes,edges,set){
+ var W=900,H=0,svg="",list="";
+ boxes.forEach(function(b){if(b[3]+60>H)H=b[3]+60});
+ svg='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-labelledby="t-'+id+'" width="'+W+'"><title id="t-'+id+'">'+esc(title)+'</title>'
+  +'<defs><marker id="m-'+id+'" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#555"/></marker></defs>';
+ var P={};boxes.forEach(function(b){P[b[0]]={x:b[2],y:b[3]}});
+ edges.forEach(function(e){
+  var a=P[e[0]],c=P[e[1]];if(!a||!c)return;
+  var x1=a.x+70,y1=a.y,x2=c.x+70,y2=c.y+40;
+  if(c.y>=a.y){y1=a.y+40;y2=c.y}
+  if(c.y==a.y){y1=a.y+20;y2=c.y+20;x1=a.x+(c.x>a.x?140:0);x2=c.x+(c.x>a.x?0:140)}
+  svg+='<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="#555" stroke-width="1" opacity=".6" marker-end="url(#m-'+id+')"/>';
+  list+='<li>'+esc(EM[e[0]][1])+' &rarr; '+esc(e[2]||EM[e[1]][1])+'</li>';
+ });
+ var items="";
+ boxes.forEach(function(b){
+  var e=EM[b[0]],st=hasState(e)?(isBuilt(e,set)?"built":"planned"):"",d=st=="planned"?' stroke-dasharray="6 4"':'';
+  svg+='<a href="#" data-el="'+b[0]+'"'+(b[1]?' data-view="'+b[1]+'"':'')+' aria-label="'+esc(e[1])+(st?', '+st:'')+'"><rect x="'+b[2]+'" y="'+b[3]+'" width="140" height="40" fill="#fff" stroke="#1a1a1a" stroke-width="2"'+d+'/>'
+   +'<text x="'+(b[2]+70)+'" y="'+(b[3]+(st?17:24))+'" text-anchor="middle">'+esc(e[1].length>20?e[1].slice(0,19)+'…':e[1])+'</text>'
+   +(st?'<text x="'+(b[2]+70)+'" y="'+(b[3]+33)+'" text-anchor="middle" font-weight="700">'+st+'</text>':'')+'</a>';
+  items+='<li><a href="#" data-el="'+b[0]+'">'+esc(e[1])+'</a>'+(st?' ('+st+')':'')+'</li>';
+ });
+ svg+='</svg>';
+ return svg+'<details><summary>Elements and arrows as text</summary><p>Elements</p><ul>'+items+'</ul><p>Arrows</p><ul>'+(list||'<li>none</li>')+'</ul></details>';
+}
+function archBuild(){
+ var set=BUILT;
+ document.getElementById("v-context").innerHTML=draw("ctx","Context view",
+  [["developer",0,60,20],["factory",0,360,20],["patka",0,210,140]],
+  [["developer","patka","uses"],["factory","patka","calls the CLI of"]],set);
+ document.getElementById("v-container").innerHTML=draw("cont","Container view",
+  [["developer",0,60,20],["factory",0,360,20],["workspace","component-view",60,140],["ide",0,300,140]],
+  [["developer","workspace","uses"],["factory","workspace","calls the CLI in"],["developer","ide","uses"]],set);
+ var bx=[["model",0,400,10],["validate",0,150,100],["render",0,330,100],["interp",0,510,100],["contract",0,690,100],
+  ["codegen",0,60,190],["testgen",0,500,190],["wasm",0,720,190],["verify",0,300,280],["agent",0,700,280],["evidence",0,300,370],
+  ["cli",0,400,460],["app",0,720,460],["site",0,60,460]];
+ var ed=[];Object.keys(USE).forEach(function(k){USE[k].forEach(function(t){ed.push([k,t])})});
+ document.getElementById("v-component").innerHTML=draw("comp","Component view",bx,ed,set);
+ document.getElementById("entries").innerHTML=E.map(function(e){
+  var b=isBuilt(e,set);
+  return '<div class="entry" id="el-'+e[0]+'"><h3>'+esc(e[1])+(hasState(e)?' '+tag(b):'')+'</h3><dl><dt>Kind</dt><dd>'+e[2]+'</dd><dt>Description</dt><dd>'+esc(e[3])+'</dd>'
+   +(e[4]?'<dt>Path</dt><dd><code>'+e[4]+'</code></dd>':'')+(e[5].length?'<dt>Rows</dt><dd>'+rowLinks(e[5])+'</dd>':'')+'</dl></div>';
+ }).join("");
+}
+archBuild();
+
+/* flows */
+var STEPS=[
+["prompt","A person or an agent describes the algorithm in a prompt.","agent",["014","015"]],
+["graph","The agent proposes a typed JSON graph and a draft contract.","model",["002"]],
+["validate","The validator rejects an invalid graph with stable codes.","validate",["003"]],
+["interpret","The reference interpreter runs the graph and gives expected results.","interp",["004"]],
+["compile","The compiler turns the graph into a native artifact, in mode 0 and mode 2.","codegen",["009"]],
+["verify","The mandatory checks run and one status is aggregated.","verify",["011"]],
+["evidence","The manifest and the evidence package are written.","evidence",["012"]]
+];
+function flowBuild(set,focus){
+ document.getElementById("steps").innerHTML=STEPS.map(function(s,i){
+  var b=s[3].every(function(r){return set[r]});
+  return '<li id="step-'+s[0]+'"'+(focus==s[0]?' class="focus"':'')+'><strong>'+(i+1)+'. '+s[0]+'</strong> '+tag(b)+'<br>'+esc(s[1])
+   +'<br>Runs in: <a href="#" data-el="'+s[2]+'">'+esc(EM[s[2]][1])+'</a> &middot; Rows: '+rowLinks(s[3])+'</li>';
+ }).join("");
+}
+
+/* data */
+function dataBuild(present){
+ document.getElementById("d-graph").innerHTML=present
+ ?'<p><span class="tag built">built</span> <code>schemas/graph-0.1.schema.json</code></p><div class="scroll"><table><thead><tr><th>Name</th><th>Type</th><th>Required</th></tr></thead><tbody><tr><td>schemaVersion</td><td>string</td><td>yes</td></tr><tr><td>version</td><td>integer</td><td>no</td></tr><tr><td>functions</td><td>array</td><td>yes</td></tr></tbody></table></div>'
+ :'<p><span class="tag planned">planned</span> Built by roadmap row <a href="#" data-row="002">002</a>. The format is described in the README section <a href="#">The graph file</a>.</p>';
+ var f=["cli-output-0.1.schema.json","cli/version-0.1.schema.json"];if(present)f.unshift("graph-0.1.schema.json");
+ f.sort();
+ document.getElementById("schema-files").innerHTML=f.map(function(x){return '<li><a href="#"><code>schemas/'+x+'</code></a></li>'}).join("");
+}
+
+/* documents */
+var DOCS=[
+["README","README.md",[["README","with"]]],
+["Architecture","architecture.md",[["Architecture","architecture"]]],
+["Glossary","glossary.md",[["Glossary",""]]],
+["System spec","system-spec",[["System spec",""]]]
+];
+var G=[
+["Top-level documents",[["README",""],["Architecture","architecture"],["Glossary",""],["System spec",""]]],
+["Roadmap",ROWS.map(function(r){return [r[0]+" "+r[1],""]})],
+["Decisions",[["D-31 Foundation: code layout and layers","with"],["D-38 Foundation: tests and build",""],["D-52 Document format and work item shape",""],["D-60 Browser support and accessibility",""]]],
+["ADRs",[["Use Rust for the toolchain core and the CLI","without"],["Use graph JSON as the only source",""],["Use Tauri for the desktop IDE",""],["Store state as hashed files",""]]],
+["Capabilities",[["Capability: CLI output",""],["Capability: workspace",""]]],
+["Knowledge",[["Tauri desktop app",""],["Wasmtime embedding limits",""],["Windows MSVC linking",""]]]
+];
+var docs=document.getElementById("doclist");
+docs.innerHTML=G.map(function(g){
+ return '<section><h2>'+esc(g[0])+'</h2><ul>'+g[1].map(function(d){
+  return '<li data-title="'+esc(d[0])+'"><a href="#" data-docpage="'+d[1]+'">'+esc(d[0])+'</a></li>';
+ }).join("")+'</ul></section>';
+}).join("");
+var q=document.getElementById("q");
+function filter(){
+ var v=q.value.toLowerCase(),shown=0;
+ var lis=docs.querySelectorAll("li");
+ for(var i=0;i<lis.length;i++){
+  var ok=lis[i].getAttribute("data-title").toLowerCase().indexOf(v)>-1;
+  lis[i].hidden=!ok;if(ok)shown++;
+ }
+ var secs=docs.querySelectorAll("section");
+ for(var j=0;j<secs.length;j++){secs[j].hidden=!secs[j].querySelector("li:not([hidden])")}
+ document.getElementById("nomatch").hidden=shown>0;
+}
+q.addEventListener("input",filter);
+
+/* screens */
+var FIRST={Overview:"filled",Architecture:"filled",Flows:"filled",Data:"schema present",Progress:"filled",Documents:"filled","Document page":"with front matter"};
+var STATEMAP={"filled":0};
+function show(screen,state,focus){
+ var secs=document.querySelectorAll("#main > section");
+ for(var i=0;i<secs.length;i++)secs[i].hidden=secs[i].getAttribute("data-screen")!=screen;
+ var sec=document.querySelector('#main > section[data-screen="'+screen+'"]');
+ var kids=sec.children;
+ for(var k=0;k<kids.length;k++){
+  var s=kids[k].getAttribute("data-state");
+  var keys=[state];
+  kids[k].hidden=!(s==state||(s&&s.indexOf(" ")>0&&isGroup(screen,s,state)));
+ }
+ var btns=document.querySelectorAll(".review button");
+ for(var b=0;b<btns.length;b++)btns[b].setAttribute("aria-pressed",btns[b].dataset.screen==screen&&btns[b].dataset.state==state?"true":"false");
+ var links=document.querySelectorAll("#nav a");
+ for(var n=0;n<links.length;n++){if(links[n].dataset.go==screen)links[n].setAttribute("aria-current","page");else links[n].removeAttribute("aria-current")}
+ var f=document.querySelectorAll(".focus");for(var x=0;x<f.length;x++)f[x].classList.remove("focus");
+ if(screen=="Architecture"){var t=state=="element planned"?"validate":state=="element built"?"cli":focus;if(t)mark("el-"+t)}
+ if(screen=="Flows"){
+  flowBuild(state=="step built"?{"002":1,"001":1}:BUILT,state=="step planned"?"compile":state=="step built"?"graph":focus);
+  if(state=="step planned")mark("step-compile");if(state=="step built")mark("step-graph");
+ }
+ if(screen=="Data")dataBuild(state=="schema present");
+ if(screen=="Documents"){
+  var form=document.getElementById("searchform");
+  form.hidden=state=="JavaScript off";
+  q.value=state=="filtered"?"rust":state=="no match"?"zzz":"";
+  filter();
+ }
+ if(screen=="Document page"){var h=document.querySelector('#main > section[data-screen="Document page"] h1:not([hidden])')}
+ document.title=screen+" - patka project site";
+}
+function isGroup(screen,s,state){
+ var map={"filled element planned element built":["filled","element planned","element built"],
+  "filled step planned step built":["filled","step planned","step built"],
+  "schema present schema planned":["schema present","schema planned"],
+  "filled filtered no-match js-off":["filled","filtered","no match","JavaScript off"]};
+ return (map[s]||[]).indexOf(state)>-1;
+}
+function mark(id){var e=document.getElementById(id);if(e){e.classList.add("focus");e.scrollIntoView({block:"center"})}}
+
+document.addEventListener("click",function(ev){
+ var a=ev.target.closest("a,button");if(!a)return;
+ if(a.matches(".review button")){show(a.dataset.screen,a.dataset.state);return}
+ if(a.tagName=="A"){
+  ev.preventDefault();
+  if(a.dataset.go)show(a.dataset.go,FIRST[a.dataset.go]);
+  else if(a.dataset.row){show("Progress","filled");mark("row-"+a.dataset.row)}
+  else if(a.dataset.el){
+   if(a.dataset.view){show("Architecture","filled");mark("component-view");return}
+   show("Architecture","filled");mark("el-"+a.dataset.el);
+  }
+  else if(a.dataset.docpage!==undefined){show("Document page",a.dataset.docpage=="with"?"with front matter":"without front matter")}
+  else if(a.dataset.doc){show("Document page","without front matter")}
+ }
+});
+show("Overview","filled");
+</script>
+</body>
+</html>
