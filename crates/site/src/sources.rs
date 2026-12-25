@@ -183,6 +183,11 @@ pub(crate) mod tests {
                 progress: Progress {
                     changes: "changes".into(),
                 },
+                element: Vec::new(),
+                relationship: Vec::new(),
+                view: Vec::new(),
+                flow: Vec::new(),
+                data: Vec::new(),
             },
             rows: Vec::new(),
         }

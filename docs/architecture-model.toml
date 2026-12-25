@@ -28,3 +28,21 @@ paths = ["knowledge/**/*.md"]
 
 [progress]
 changes = "changes/test-domain/patak"
+
+[[data]]
+name = "Graph"
+schema = "schemas/graph-0.1.schema.json"
+row = "002"
+readme_section = "The graph file"
+
+[[data]]
+name = "Contract"
+schema = "schemas/contract-0.1.schema.json"
+row = "007"
+readme_section = "The behaviour contract"
+
+[[data]]
+name = "Evidence manifest"
+schema = "schemas/manifest-0.1.schema.json"
+row = "012"
+readme_section = "Statuses and checks"
