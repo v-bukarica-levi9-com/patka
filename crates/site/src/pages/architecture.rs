@@ -165,11 +165,10 @@ mod tests {
         let m = crate::model::load(&root, &mut errs).unwrap();
         let rows = crate::roadmap::load(&root, &m.progress, &mut errs);
         let md = std::fs::read_to_string(root.join("architecture.md")).unwrap();
-        let (crates, arrows) = crate::layers::parse(&md);
+        let (_, arrows) = crate::layers::parse(&md);
         let mut c = ctx(&root, &[]);
         c.model = m;
         c.rows = rows;
-        c.crates = crates;
         c.arrows = arrows;
         c
     }
@@ -189,7 +188,17 @@ mod tests {
         let c = real();
         let (boxes, arrows) = components(&c);
         assert_eq!(boxes.len(), 14);
-        assert_eq!(boxes.len(), c.crates.len());
+        assert_eq!(
+            boxes.len(),
+            crate::layers::parse(
+                &std::fs::read_to_string(
+                    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../architecture.md")
+                )
+                .unwrap()
+            )
+            .0
+            .len()
+        );
         assert!(has(&arrows, "codegen", "validate"));
         assert!(!has(&arrows, "codegen", "interp"));
         assert_eq!(arrows.iter().filter(|a| a.from == "cli").count(), 10);

@@ -1,7 +1,5 @@
 //! The layer rules read from the Layer rules table of `architecture.md`.
 
-#![allow(dead_code)] // read by the page builders of later tasks
-
 use crate::error::Errors;
 
 const FILE: &str = "architecture.md";

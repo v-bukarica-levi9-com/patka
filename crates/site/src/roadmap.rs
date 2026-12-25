@@ -1,7 +1,5 @@
 //! The roadmap rows and their progress.
 
-#![allow(dead_code)] // read by the page builders of later tasks
-
 use std::path::Path;
 
 use crate::error::Errors;

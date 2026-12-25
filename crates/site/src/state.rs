@@ -1,7 +1,5 @@
 //! The built or planned state of a model element or flow step (AC-11).
 
-#![allow(dead_code)] // read by the page builders of later tasks
-
 use std::path::Path;
 
 use crate::model::ElementKind;

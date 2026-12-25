@@ -1,8 +1,6 @@
 //! The Markdown reader for the document pages: a small subset (A-04), safe by construction (THR-01).
 //! Everything that is not understood is shown as escaped text, never as an error.
 
-#![allow(dead_code)]
-
 use crate::html::escape;
 
 /// What the caller makes of a relative link target.
