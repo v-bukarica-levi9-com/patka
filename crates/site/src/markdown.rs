@@ -134,13 +134,28 @@ fn list_item(line: &str) -> Option<(usize, bool, &str)> {
 }
 
 fn list(lines: &[&str], start: usize, first: usize, out: &mut String, r: &mut Resolve) -> usize {
-    let items: Vec<_> = (start..lines.len())
-        .map_while(|k| list_item(lines[k]).map(|item| (item, first + k)))
-        .collect();
-    let end = start + items.len();
-    let base = items.iter().map(|((ind, _, _), _)| *ind).min().unwrap_or(0);
+    // Each item: indent, ordered, rendered text. An indented line after an item continues it.
+    let mut items: Vec<(usize, bool, String)> = Vec::new();
+    let mut end = start;
+    while end < lines.len() {
+        let (line, no) = (lines[end], first + end);
+        if let Some((indent, ordered, text)) = list_item(line) {
+            items.push((indent, ordered, inline(text, no, r)));
+        } else if line.starts_with([' ', '\t'])
+            && !line.trim().is_empty()
+            && fence_of(line).is_none()
+            && let Some(last) = items.last_mut()
+        {
+            last.2.push(' ');
+            last.2.push_str(&inline(line.trim(), no, r));
+        } else {
+            break;
+        }
+        end += 1;
+    }
+    let base = items.iter().map(|(ind, _, _)| *ind).min().unwrap_or(0);
     let (mut open, mut item_open): (Vec<bool>, Vec<bool>) = (Vec::new(), Vec::new());
-    for ((indent, ordered, text), no) in items {
+    for (indent, ordered, html) in items {
         // A list cannot start (or nest) deeper than one level below what is open.
         let level = usize::from(indent >= base + 2).min(open.len());
         while open.len() > level + 1 {
@@ -157,7 +172,7 @@ fn list(lines: &[&str], start: usize, first: usize, out: &mut String, r: &mut Re
         }
         out.push_str("<li>");
         item_open[level] = true;
-        out.push_str(&inline(text, no, r));
+        out.push_str(&html);
     }
     while !open.is_empty() {
         close_list(&mut open, &mut item_open, out);
@@ -413,6 +428,41 @@ mod tests {
     fn ac05_list_starting_with_a_deeper_item() {
         let h = plain("  - a\n- b\n");
         assert_eq!(h, "<ul><li>a</li><li>b</li></ul>");
+    }
+
+    #[test]
+    fn ac05_wrapped_bullet_stays_in_one_li() {
+        let h = plain("- A thing and its\n  acceptance criteria, built\n");
+        assert_eq!(
+            h,
+            "<ul><li>A thing and its acceptance criteria, built</li></ul>"
+        );
+    }
+
+    #[test]
+    fn ac05_wrapped_numbered_item_stays_in_one_li() {
+        let h = plain("1. First step that wraps\n   onto a second line\n2. Second step\n");
+        assert_eq!(
+            h,
+            "<ol><li>First step that wraps onto a second line</li><li>Second step</li></ol>"
+        );
+    }
+
+    #[test]
+    fn ac05_blank_line_ends_list_before_paragraph() {
+        let h = plain("- item\n\nParagraph");
+        assert_eq!(h, "<ul><li>item</li></ul><p>Paragraph</p>");
+    }
+
+    #[test]
+    fn ac05_continuation_line_link_reports_its_own_line() {
+        let mut seen = Vec::new();
+        let h = render("- see\n  [a](gone.md)\n", 5, &mut |t, l| {
+            seen.push((t.to_string(), l));
+            Link::Text
+        });
+        assert_eq!(seen, vec![("gone.md".to_string(), 6)]);
+        assert_eq!(h, "<ul><li>see a</li></ul>");
     }
 
     #[test]
