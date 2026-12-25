@@ -4,11 +4,17 @@
 use crate::html::escape;
 use std::collections::BTreeMap;
 
-const BOX_W: i32 = 180;
+const BOX_W: i32 = 200;
 const BOX_H: i32 = 64;
 const GAP_X: i32 = 40;
-const GAP_Y: i32 = 56;
 const MARGIN: i32 = 20;
+/// Space between rows: with labels on the arrows, and without.
+const GAP_LABELLED: i32 = 112;
+const GAP_PLAIN: i32 = 72;
+/// Characters on one line of a box name or an arrow label.
+const WRAP: usize = 26;
+/// The label every arrow of the component view has; it is said once, not on each arrow.
+const MAY_USE: &str = "may use";
 const KIND_ORDER: [&str; 5] = ["person", "system", "external", "container", "component"];
 
 /// Whether a part exists today or is only planned.
@@ -47,30 +53,158 @@ fn kind_rank(kind: &str) -> usize {
         .unwrap_or(KIND_ORDER.len())
 }
 
-/// Top-left corner of each box id: rows by kind, then by id.
-fn layout(boxes: &[NodeBox]) -> (BTreeMap<&str, (i32, i32)>, i32, i32) {
-    let mut sorted: Vec<&NodeBox> = boxes.iter().collect();
-    sorted.sort_by(|a, b| {
-        (kind_rank(&a.kind), &a.kind, &a.id).cmp(&(kind_rank(&b.kind), &b.kind, &b.id))
-    });
-    let mut pos = BTreeMap::new();
-    let (mut row, mut cols, mut max_cols) = (-1i32, 0i32, 0i32);
-    let mut last_kind: Option<&str> = None;
-    for b in sorted {
-        if last_kind != Some(b.kind.as_str()) {
-            row += 1;
-            cols = 0;
-            last_kind = Some(b.kind.as_str());
+/// Words of `text` on lines of at most `WRAP` characters (a longer word keeps its own line).
+fn wrap(text: &str) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for word in text.split_whitespace() {
+        match lines.last_mut() {
+            Some(l) if l.chars().count() + 1 + word.chars().count() <= WRAP => {
+                l.push(' ');
+                l.push_str(word);
+            }
+            _ => lines.push(word.to_string()),
         }
-        let x = MARGIN + cols * (BOX_W + GAP_X);
-        let y = MARGIN + row * (BOX_H + GAP_Y);
-        pos.entry(b.id.as_str()).or_insert((x, y));
-        cols += 1;
-        max_cols = max_cols.max(cols);
     }
-    let width = 2 * MARGIN + max_cols.max(1) * BOX_W + (max_cols - 1).max(0) * GAP_X;
-    let height = 2 * MARGIN + (row + 1).max(1) * BOX_H + row.max(0) * GAP_Y;
-    (pos, width, height)
+    lines
+}
+
+/// The arrows to draw, as box indexes. In the "may use" view a use that a chain of
+/// other arrows already shows is not drawn (the text list still has it).
+fn drawn(boxes: &[NodeBox], arrows: &[Arrow]) -> Vec<(usize, usize, String)> {
+    let index: BTreeMap<&str, usize> = boxes
+        .iter()
+        .enumerate()
+        .map(|(i, b)| (b.id.as_str(), i))
+        .collect();
+    let all: Vec<(usize, usize, String)> = arrows
+        .iter()
+        .filter_map(|a| {
+            let f = *index.get(a.from.as_str())?;
+            let t = *index.get(a.to.as_str())?;
+            Some((f, t, a.label.clone()))
+        })
+        .collect();
+    if !all.iter().all(|a| a.2 == MAY_USE) {
+        return all;
+    }
+    all.iter()
+        .filter(|(f, t, _)| {
+            !all.iter()
+                .any(|(f2, mid, _)| f2 == f && mid != t && reaches(&all, *mid, *t, boxes.len()))
+        })
+        .map(|(f, t, _)| (*f, *t, String::new()))
+        .collect()
+}
+
+fn reaches(arrows: &[(usize, usize, String)], from: usize, to: usize, depth: usize) -> bool {
+    depth > 0
+        && arrows
+            .iter()
+            .any(|(f, t, _)| *f == from && (*t == to || reaches(arrows, *t, to, depth - 1)))
+}
+
+struct Layout {
+    /// Top-left corner of each box.
+    pos: Vec<(i32, i32)>,
+    /// For each drawn arrow, the column (left x) it takes in every row it passes through.
+    via: Vec<Vec<(i32, i32)>>,
+    width: i32,
+    height: i32,
+}
+
+/// Rows follow the arrows (a user is above what it uses); ties are ordered by kind, then id.
+/// An arrow that skips a row gets an empty column there, so it never crosses a box.
+fn layout(boxes: &[NodeBox], arrows: &[(usize, usize, String)], gap_y: i32) -> Layout {
+    let n = boxes.len();
+    let mut rank = vec![0usize; n];
+    for _ in 0..n {
+        for (f, t, _) in arrows {
+            if f != t && rank[*t] <= rank[*f] && rank[*f] + 1 < n {
+                rank[*t] = rank[*f] + 1;
+            }
+        }
+    }
+    let rows_n = rank.iter().max().map_or(1, |r| r + 1);
+    // Items: the boxes, then one stand-in per row an arrow passes through.
+    let mut row_of = rank.clone();
+    let mut chains: Vec<Vec<usize>> = Vec::new();
+    for (f, t, _) in arrows {
+        let mut chain = vec![*f];
+        for r in rank[*f] + 1..rank[*t] {
+            chain.push(row_of.len());
+            row_of.push(r);
+        }
+        chain.push(*t);
+        chains.push(chain);
+    }
+    let mut rows: Vec<Vec<usize>> = vec![Vec::new(); rows_n];
+    let mut order: Vec<usize> = (0..row_of.len()).collect();
+    order.sort_by_key(|&i| {
+        boxes.get(i).map_or((KIND_ORDER.len() + 1, "", "", i), |b| {
+            (kind_rank(&b.kind), b.kind.as_str(), b.id.as_str(), i)
+        })
+    });
+    for i in order {
+        rows[row_of[i]].push(i);
+    }
+    // Fewer crossings: move each item under the middle of its neighbours.
+    let mut slot = vec![0usize; row_of.len()];
+    for pass in 0..4 {
+        for row in &rows {
+            for (k, &i) in row.iter().enumerate() {
+                slot[i] = k;
+            }
+        }
+        for step in 1..rows_n {
+            let r = if pass % 2 == 0 {
+                step
+            } else {
+                rows_n - 1 - step
+            };
+            let near = if pass % 2 == 0 { r - 1 } else { r + 1 };
+            let key = |i: usize| {
+                let (mut sum, mut count) = (0usize, 0usize);
+                for c in &chains {
+                    for w in c.windows(2) {
+                        for (a, b) in [(w[0], w[1]), (w[1], w[0])] {
+                            if a == i && row_of[b] == near {
+                                sum += slot[b];
+                                count += 1;
+                            }
+                        }
+                    }
+                }
+                (sum * 100).checked_div(count).unwrap_or(slot[i] * 100)
+            };
+            let mut row = rows[r].clone();
+            row.sort_by_key(|&i| key(i));
+            for (k, &i) in row.iter().enumerate() {
+                slot[i] = k;
+            }
+            rows[r] = row;
+        }
+    }
+    let cols = rows.iter().map(Vec::len).max().unwrap_or(0).max(1) as i32;
+    let step_x = BOX_W + GAP_X;
+    let mut at = vec![(0, 0); row_of.len()];
+    for (r, row) in rows.iter().enumerate() {
+        let left = MARGIN + (cols - row.len() as i32) * step_x / 2;
+        for (k, &i) in row.iter().enumerate() {
+            at[i] = (
+                left + k as i32 * step_x,
+                MARGIN + r as i32 * (BOX_H + gap_y),
+            );
+        }
+    }
+    Layout {
+        via: chains
+            .iter()
+            .map(|c| c[1..c.len() - 1].iter().map(|&i| at[i]).collect())
+            .collect(),
+        pos: at[..n].to_vec(),
+        width: 2 * MARGIN + cols * BOX_W + (cols - 1) * GAP_X,
+        height: 2 * MARGIN + rows_n as i32 * BOX_H + (rows_n as i32 - 1) * gap_y,
+    }
 }
 
 fn box_svg(b: &NodeBox, x: i32, y: i32) -> String {
@@ -79,17 +213,28 @@ fn box_svg(b: &NodeBox, x: i32, y: i32) -> String {
     } else {
         ""
     };
+    let fill = if b.state == Some(State::Built) {
+        "#e8f4ea"
+    } else {
+        "#fff"
+    };
     let tx = x + BOX_W / 2;
     let mut s = format!(
-        "<rect x=\"{x}\" y=\"{y}\" width=\"{BOX_W}\" height=\"{BOX_H}\" rx=\"6\" fill=\"#fff\" stroke=\"#222\" stroke-width=\"2\"{dash}/>\
-<text x=\"{tx}\" y=\"{}\" text-anchor=\"middle\" font-size=\"14\" fill=\"#111\">{}</text>",
-        y + 26,
-        escape(&b.label)
+        "<rect x=\"{x}\" y=\"{y}\" width=\"{BOX_W}\" height=\"{BOX_H}\" rx=\"6\" fill=\"{fill}\" stroke=\"#222\" stroke-width=\"2\"{dash}/>"
     );
+    let name = wrap(&b.label);
+    let lines = name.len() as i32 + i32::from(b.state.is_some());
+    let mut ty = y + BOX_H / 2 - lines * 9 + 14;
+    for l in &name {
+        s.push_str(&format!(
+            "<text x=\"{tx}\" y=\"{ty}\" text-anchor=\"middle\" font-size=\"14\" fill=\"#111\">{}</text>",
+            escape(l)
+        ));
+        ty += 18;
+    }
     if let Some(st) = b.state {
         s.push_str(&format!(
-            "<text x=\"{tx}\" y=\"{}\" text-anchor=\"middle\" font-size=\"12\" fill=\"#444\">{}</text>",
-            y + 46,
+            "<text x=\"{tx}\" y=\"{ty}\" text-anchor=\"middle\" font-size=\"12\" fill=\"#444\">{}</text>",
             state_label(st)
         ));
     }
@@ -99,17 +244,80 @@ fn box_svg(b: &NodeBox, x: i32, y: i32) -> String {
     }
 }
 
-fn arrow_svg(a: &Arrow, pos: &BTreeMap<&str, (i32, i32)>, marker: &str) -> String {
-    let (Some(f), Some(t)) = (pos.get(a.from.as_str()), pos.get(a.to.as_str())) else {
-        return String::new();
-    };
-    let (x1, y1) = (f.0 + BOX_W / 2, f.1 + BOX_H / 2);
-    let (x2, y2) = (t.0 + BOX_W / 2, t.1 + BOX_H / 2);
-    let (mx, my) = ((x1 + x2) / 2, (y1 + y2) / 2 - 4);
-    format!(
-        "<line x1=\"{x1}\" y1=\"{y1}\" x2=\"{x2}\" y2=\"{y2}\" stroke=\"#555\" stroke-width=\"1\" marker-end=\"url(#{marker})\"/>\
-<text x=\"{mx}\" y=\"{my}\" text-anchor=\"middle\" font-size=\"11\" fill=\"#333\">{}</text>",
-        escape(&a.label)
+/// The line of one arrow and, apart from it, its label (drawn later, on top of all lines).
+fn arrow_svg(
+    (from, to, label): &(usize, usize, String),
+    l: &Layout,
+    via: &[(i32, i32)],
+    arrows: &[(usize, usize, String)],
+    marker: &str,
+) -> (String, String) {
+    let (f, t) = (l.pos[*from], l.pos[*to]);
+    let down = t.1 > f.1;
+    let start = (f.0 + BOX_W / 2, if down { f.1 + BOX_H } else { f.1 });
+    let end = (t.0 + BOX_W / 2, if down { t.1 } else { t.1 + BOX_H });
+    let mut points = vec![start];
+    let mut text = String::new();
+    if label.is_empty() || !down {
+        for v in via {
+            points.push((v.0 + BOX_W / 2, v.1));
+            points.push((v.0 + BOX_W / 2, v.1 + BOX_H));
+        }
+        points.push(end);
+    } else {
+        // Right-angled, with the label next to the end that fewer arrows share, so labels stay apart.
+        let outs = arrows.iter().filter(|a| a.0 == *from).count();
+        let ins = arrows.iter().filter(|a| a.1 == *to).count();
+        let near_source = outs <= ins;
+        let lines = wrap(label);
+        let (lx, ly);
+        if near_source {
+            let next = via
+                .first()
+                .map_or((end.0, end.1), |v| (v.0 + BOX_W / 2, v.1));
+            let bus = next.1 - 18;
+            points.extend([(start.0, bus), (next.0, bus)]);
+            (lx, ly) = (start.0, (start.1 + bus) / 2);
+            if let Some(v) = via.last() {
+                points.push((next.0, v.1 + BOX_H));
+                points.push((next.0, end.1 - 18));
+                points.push((end.0, end.1 - 18));
+            }
+        } else {
+            let prev = via.last().map_or(start, |v| (v.0 + BOX_W / 2, v.1 + BOX_H));
+            if !via.is_empty() {
+                let first = via[0].0 + BOX_W / 2;
+                points.push((start.0, start.1 + 18));
+                points.push((first, start.1 + 18));
+            }
+            let bus = prev.1 + 18;
+            points.extend([(prev.0, bus), (end.0, bus)]);
+            (lx, ly) = (end.0, (bus + end.1) / 2);
+        }
+        points.push(end);
+        let half = lines.iter().map(|x| x.chars().count()).max().unwrap_or(0) as i32 * 3 + 4;
+        let top = ly - lines.len() as i32 * 7 - 2;
+        text = format!(
+            "<rect x=\"{}\" y=\"{top}\" width=\"{}\" height=\"{}\" fill=\"#fff\"/>",
+            lx - half,
+            2 * half,
+            lines.len() as i32 * 14 + 4
+        );
+        for (k, line) in lines.iter().enumerate() {
+            text.push_str(&format!(
+                "<text x=\"{lx}\" y=\"{}\" text-anchor=\"middle\" font-size=\"11\" fill=\"#333\">{}</text>",
+                top + 13 + k as i32 * 14,
+                escape(line)
+            ));
+        }
+    }
+    let path: Vec<String> = points.iter().map(|(x, y)| format!("{x},{y}")).collect();
+    (
+        format!(
+            "<polyline points=\"{}\" fill=\"none\" stroke=\"#555\" stroke-width=\"1\" marker-end=\"url(#{marker})\"/>",
+            path.join(" ")
+        ),
+        text,
     )
 }
 
@@ -120,13 +328,27 @@ fn text_list(boxes: &[NodeBox], arrows: &[Arrow]) -> String {
         if let Some(st) = b.state {
             s.push_str(&format!(" ({})", state_label(st)));
         }
+        let uses: Vec<String> = arrows
+            .iter()
+            .filter(|a| a.label == MAY_USE && a.from == b.id)
+            .map(|a| escape(&a.to))
+            .collect();
+        if !uses.is_empty() {
+            s.push_str(&format!(": may use {}", uses.join(", ")));
+        }
         s.push_str("</li>");
     }
-    for a in arrows {
+    let name = |id: &str| {
+        boxes
+            .iter()
+            .find(|b| b.id == id)
+            .map_or_else(|| escape(id), |b| escape(&b.label))
+    };
+    for a in arrows.iter().filter(|a| a.label != MAY_USE) {
         s.push_str(&format!(
             "<li>{} -&gt; {}: {}</li>",
-            escape(&a.from),
-            escape(&a.to),
+            name(&a.from),
+            name(&a.to),
             escape(&a.label)
         ));
     }
@@ -136,7 +358,14 @@ fn text_list(boxes: &[NodeBox], arrows: &[Arrow]) -> String {
 
 /// An inline SVG diagram followed by a text list of every element and arrow.
 pub(crate) fn diagram(view_id: &str, title: &str, boxes: &[NodeBox], arrows: &[Arrow]) -> String {
-    let (pos, w, h) = layout(boxes);
+    let lines = drawn(boxes, arrows);
+    let labelled = lines.iter().any(|a| !a.2.is_empty());
+    let l = layout(
+        boxes,
+        &lines,
+        if labelled { GAP_LABELLED } else { GAP_PLAIN },
+    );
+    let (w, h) = (l.width, l.height);
     let marker = format!("arrowhead-{}", escape(view_id));
     let mut s = format!(
         "<svg role=\"img\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {w} {h}\" width=\"{w}\" height=\"{h}\">\
@@ -144,16 +373,21 @@ pub(crate) fn diagram(view_id: &str, title: &str, boxes: &[NodeBox], arrows: &[A
 <path d=\"M0,0 L10,4 L0,8 z\" fill=\"#555\"/></marker></defs>",
         escape(title)
     );
-    for a in arrows {
-        s.push_str(&arrow_svg(a, &pos, &marker));
+    let mut labels = String::new();
+    for (a, via) in lines.iter().zip(&l.via) {
+        let (line, text) = arrow_svg(a, &l, via, &lines, &marker);
+        s.push_str(&line);
+        labels.push_str(&text);
     }
-    for b in boxes {
-        if let Some(&(x, y)) = pos.get(b.id.as_str()) {
-            s.push_str(&box_svg(b, x, y));
-        }
+    s.push_str(&labels);
+    for (b, &(x, y)) in boxes.iter().zip(&l.pos) {
+        s.push_str(&box_svg(b, x, y));
     }
     s.push_str("</svg>");
     s.push_str(&text_list(boxes, arrows));
+    if arrows.iter().any(|a| a.label == MAY_USE) {
+        s.push_str("<p>An arrow means may use. A use that a chain of arrows already shows is not drawn; the list has every one.</p>");
+    }
     s
 }
 
@@ -236,7 +470,7 @@ mod tests {
             "Alpha (built)",
             "Beta (planned)",
             "<li>Gamma</li>",
-            "a -&gt; b: calls",
+            "Alpha -&gt; Beta: calls",
         ] {
             assert!(list.contains(t), "{t}");
         }
@@ -255,11 +489,32 @@ mod tests {
     }
 
     #[test]
-    fn rows_by_kind_then_id() {
+    fn rows_follow_arrows_and_skip_no_box() {
         let (b, _) = sample();
-        let (pos, _, _) = layout(&b);
-        assert!(pos["a"].1 < pos["b"].1);
-        assert_eq!(pos["b"].1, pos["c"].1);
-        assert!(pos["b"].0 < pos["c"].0);
+        let l = layout(&b, &[(1, 0, String::new())], GAP_PLAIN);
+        assert!(l.pos[1].1 < l.pos[0].1);
+        assert_eq!(l.pos[1].1, l.pos[2].1);
+        let skip = [
+            (1, 2, String::new()),
+            (2, 0, String::new()),
+            (1, 0, String::new()),
+        ];
+        let l = layout(&b, &skip, GAP_PLAIN);
+        assert_eq!(l.via[2].len(), 1);
+        assert_ne!(l.via[2][0], l.pos[2]);
+    }
+
+    #[test]
+    fn may_use_draws_no_implied_arrow() {
+        let (b, _) = sample();
+        let use_of = |f: &str, t: &str| Arrow {
+            from: f.into(),
+            to: t.into(),
+            label: MAY_USE.into(),
+        };
+        let a = [use_of("a", "c"), use_of("c", "b"), use_of("a", "b")];
+        assert_eq!(drawn(&b, &a).len(), 2);
+        let s = diagram("v", "T", &b, &a);
+        assert!(s.contains("Alpha (built): may use c, b"));
     }
 }

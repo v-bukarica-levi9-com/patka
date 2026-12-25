@@ -122,8 +122,17 @@ fn ac02_no_remote_resources_and_links_resolve() {
             continue;
         }
         let text = fs::read_to_string(t.path().join(&f)).unwrap();
+        // Only code can load something: a document may name these calls in its text.
+        let code = if f.ends_with(".js") {
+            text.clone()
+        } else {
+            text.split("<script")
+                .skip(1)
+                .filter_map(|s| s.split("</script>").next())
+                .collect()
+        };
         for banned in ["fetch(", "XMLHttpRequest", "import("] {
-            if text.contains(banned) {
+            if code.contains(banned) {
                 bad.push(format!("{f}: uses {banned}"));
             }
         }

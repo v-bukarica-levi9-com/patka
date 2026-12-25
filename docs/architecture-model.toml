@@ -4,7 +4,7 @@
 
 [[sources.group]]
 name = "Project"
-paths = ["README.md", "architecture.md", "glossary.md", ".factory9/system-spec.md"]
+paths = ["README.md", "architecture.md", "glossary.md", ".factory9/system-spec.md", "Algorithm_Language_Project_Specification.md", "AGENTS.md", ".factory9/*.md", "docs/**/*.md"]
 
 [[sources.group]]
 name = "Roadmap"
@@ -25,6 +25,10 @@ paths = ["capabilities/**/*.md"]
 [[sources.group]]
 name = "Knowledge"
 paths = ["knowledge/**/*.md"]
+
+[[sources.group]]
+name = "Work items"
+paths = ["changes/**/*.md"]
 
 [progress]
 changes = "changes/test-domain/patak"
