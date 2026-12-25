@@ -316,7 +316,7 @@ mod tests {
     }
 
     #[test]
-    fn real_model_lists_the_six_groups_in_order() {
+    fn real_model_lists_the_groups_in_order() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let mut errs = Errors::default();
         let m = load(&root, &mut errs).unwrap();
@@ -329,7 +329,8 @@ mod tests {
                 "Decisions",
                 "ADRs",
                 "Capabilities",
-                "Knowledge"
+                "Knowledge",
+                "Work items"
             ]
         );
         assert_eq!(m.progress.changes, "changes/test-domain/patak");

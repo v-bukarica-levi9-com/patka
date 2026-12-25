@@ -13,7 +13,11 @@ const NAV: [(&str, &str); 6] = [
 const STYLE: &str = "body{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;\
 max-width:60rem;margin:0 auto;padding:1rem;line-height:1.5}\
 nav ul{display:flex;flex-wrap:wrap;gap:1rem;list-style:none;padding:0}\
-pre,code{font-family:ui-monospace,Menlo,Consolas,monospace}";
+pre,code{font-family:ui-monospace,Menlo,Consolas,monospace}\
+pre{overflow-x:auto;background:#f5f5f5;padding:.75rem}code{overflow-wrap:anywhere}\
+table{display:block;overflow-x:auto;border-collapse:collapse;margin:1rem 0}\
+th,td{border:1px solid #ccc;padding:.3rem .6rem;text-align:left;vertical-align:top}\
+th{background:#f5f5f5}svg{max-width:100%;height:auto}";
 
 /// Escapes text for an HTML text node or a quoted attribute value.
 pub fn escape(text: &str) -> String {
