@@ -9,9 +9,9 @@ use common::{
     GATES, Numbered, is_exact_version, readme_sh_blocks, workspace_packages, workspace_root,
 };
 
-const CRATES: [&str; 11] = [
+const CRATES: [&str; 12] = [
     "model", "validate", "render", "interp", "codegen", "contract", "testgen", "verify",
-    "evidence", "agent", "cli",
+    "evidence", "agent", "cli", "site",
 ];
 
 #[test]
@@ -25,7 +25,7 @@ fn ac04_is_exact_version_examples() {
 }
 
 #[test]
-fn ac01_workspace_members_are_the_eleven_crates() {
+fn ac01_workspace_members_are_the_twelve_crates() {
     let root = workspace_root();
     let packages = workspace_packages();
     let member_count = packages.len();
@@ -42,7 +42,7 @@ fn ac01_workspace_members_are_the_eleven_crates() {
     let mut expected: Vec<String> = CRATES.iter().map(|s| s.to_string()).collect();
     expected.sort();
     assert_eq!(names, expected);
-    assert_eq!(member_count, 11);
+    assert_eq!(member_count, 12);
 }
 
 #[test]

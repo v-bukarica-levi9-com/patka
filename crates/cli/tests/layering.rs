@@ -13,7 +13,7 @@ const CORE: [&str; 10] = [
 
 /// Copied from the "Layer rules" table of `/specs/architecture.md` (Rust crates only).
 /// (crate, crates it may use in the workspace)
-const RULES: [(&str, &[&str]); 13] = [
+const RULES: [(&str, &[&str]); 14] = [
     ("model", &[]),
     ("validate", &["model"]),
     ("render", &["model"]),
@@ -30,6 +30,7 @@ const RULES: [(&str, &[&str]); 13] = [
     ("cli", &CORE),
     ("wasm", &["model", "validate", "render"]),
     ("app", &CORE),
+    ("site", &[]),
 ];
 
 fn allowed(krate: &str) -> Option<&'static [&'static str]> {
