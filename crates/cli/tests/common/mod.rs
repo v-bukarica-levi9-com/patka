@@ -139,6 +139,21 @@ pub fn example_graph() -> serde_json::Value {
     serde_json::from_str(&text).unwrap_or_else(|e| panic!("{path:?}: {e}"))
 }
 
+/// `example_graph()` with `functions` replaced by `n` copies of its first function, with ids `f0..f{n-1}`.
+pub fn example_with_functions(n: usize) -> serde_json::Value {
+    let mut g = example_graph();
+    let f0 = g["functions"][0].clone();
+    let list: Vec<serde_json::Value> = (0..n)
+        .map(|i| {
+            let mut f = f0.clone();
+            f["id"] = serde_json::json!(format!("f{i}"));
+            f
+        })
+        .collect();
+    g["functions"] = serde_json::Value::Array(list);
+    g
+}
+
 /// Set the value at the JSON pointer; panics with the pointer when it does not resolve.
 pub fn set_at(value: &mut serde_json::Value, pointer: &str, new: serde_json::Value) {
     *value
