@@ -1,0 +1,222 @@
+{
+  "schemaVersion": "0.1",
+  "functions": [
+    {
+      "id": "sumTo",
+      "params": [
+        {
+          "id": "%n",
+          "type": "i64"
+        }
+      ],
+      "result": "i64",
+      "entry": "entry",
+      "blocks": [
+        {
+          "id": "entry",
+          "params": [],
+          "ops": [],
+          "term": {
+            "op": "br",
+            "target": "loop",
+            "args": [
+              {
+                "i64": "0"
+              },
+              {
+                "i64": "0"
+              }
+            ]
+          }
+        },
+        {
+          "id": "loop",
+          "params": [
+            {
+              "id": "%i",
+              "type": "i64"
+            },
+            {
+              "id": "%s",
+              "type": "i64"
+            }
+          ],
+          "ops": [
+            {
+              "id": "%more",
+              "type": "bool",
+              "op": "lt",
+              "args": [
+                "%i",
+                "%n"
+              ]
+            }
+          ],
+          "term": {
+            "op": "condbr",
+            "condition": "%more",
+            "then": {
+              "target": "body",
+              "args": []
+            },
+            "else": {
+              "target": "exit",
+              "args": []
+            }
+          }
+        },
+        {
+          "id": "body",
+          "params": [],
+          "ops": [
+            {
+              "id": "%nextI",
+              "type": "i64",
+              "op": "add",
+              "args": [
+                "%i",
+                {
+                  "i64": "1"
+                }
+              ]
+            },
+            {
+              "id": "%nextS",
+              "type": "i64",
+              "op": "add",
+              "args": [
+                "%s",
+                "%nextI"
+              ]
+            }
+          ],
+          "term": {
+            "op": "br",
+            "target": "loop",
+            "args": [
+              "%nextI",
+              "%nextS"
+            ]
+          }
+        },
+        {
+          "id": "exit",
+          "params": [],
+          "ops": [],
+          "term": {
+            "op": "ret",
+            "value": "%s"
+          }
+        }
+      ]
+    },
+    {
+      "id": "minimum",
+      "params": [
+        {
+          "id": "%a",
+          "type": "i64"
+        },
+        {
+          "id": "%b",
+          "type": "i64"
+        }
+      ],
+      "result": "i64",
+      "entry": "entry",
+      "blocks": [
+        {
+          "id": "entry",
+          "params": [],
+          "ops": [
+            {
+              "id": "%less",
+              "type": "bool",
+              "op": "lt",
+              "args": [
+                "%a",
+                "%b"
+              ]
+            }
+          ],
+          "term": {
+            "op": "condbr",
+            "condition": "%less",
+            "then": {
+              "target": "a",
+              "args": []
+            },
+            "else": {
+              "target": "b",
+              "args": []
+            }
+          }
+        },
+        {
+          "id": "a",
+          "params": [],
+          "ops": [],
+          "term": {
+            "op": "ret",
+            "value": "%a"
+          }
+        },
+        {
+          "id": "b",
+          "params": [],
+          "ops": [],
+          "term": {
+            "op": "ret",
+            "value": "%b"
+          }
+        }
+      ]
+    },
+    {
+      "id": "boundedSum",
+      "params": [
+        {
+          "id": "%n",
+          "type": "i64"
+        },
+        {
+          "id": "%limit",
+          "type": "i64"
+        }
+      ],
+      "result": "i64",
+      "entry": "entry",
+      "blocks": [
+        {
+          "id": "entry",
+          "params": [],
+          "ops": [
+            {
+              "id": "%sum",
+              "type": "i64",
+              "op": "call",
+              "callee": "sumTo",
+              "args": [
+                "%n"
+              ]
+            },
+            {
+              "id": "%bounded",
+              "type": "i64",
+              "op": "call",
+              "callee": "minimum",
+              "args": [
+                "%sum",
+                "%limit"
+              ]
+            }
+          ],
+          "term": {
+            "op": "ret",
+            "value": "%bounded"
+          }
+        }
+      ]
+    }
+  ]
+}

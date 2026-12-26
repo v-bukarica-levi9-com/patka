@@ -36,6 +36,19 @@ pub fn exit_code(outcome: &Outcome) -> u8 {
     }
 }
 
+/// The outcome of an input rejection (`model::input`), by its status: `FAIL` is a finding about the
+/// content (exit 1), `ERROR` is input rejected before processing (exit 3). `model::input` gives no other
+/// status; one that is not `FAIL` or `ERROR` is a tool fault.
+// Later rows call this for the input checks.
+#[allow(dead_code)]
+pub fn input_outcome(status: Status) -> Outcome {
+    match status {
+        Status::Fail => Outcome::Fail,
+        Status::Error => Outcome::Error(ErrorKind::InputRejected),
+        _ => Outcome::Error(ErrorKind::Tool),
+    }
+}
+
 // Later rows call this for the other commands.
 #[allow(dead_code)]
 pub fn status(outcome: &Outcome) -> Status {
@@ -51,6 +64,10 @@ pub fn status(outcome: &Outcome) -> Status {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use model::config::Limits;
+    use model::diagnostic::DiagnosticCode;
+    use model::graph::Graph;
+    use model::input::{InputKind, check_counts, check_document};
 
     // AC-13: one test per row of the Examples table.
     #[test]
@@ -97,5 +114,65 @@ mod tests {
     #[test]
     fn error_interrupted_is_130() {
         assert_eq!(exit_code(&Outcome::Error(ErrorKind::Interrupted)), 130);
+    }
+
+    fn exit_of(r: model::input::Rejection) -> u8 {
+        exit_code(&input_outcome(r.status))
+    }
+
+    // AC-05, AC-06: real rejections of model::input give their documented exit.
+    #[test]
+    fn cut_off_json_is_schema_invalid_exit_1() {
+        let r = check_document(
+            InputKind::Graph,
+            b"{\"schemaVersion\": \"0.1\", \"fun",
+            &Limits::default(),
+        )
+        .unwrap_err();
+        assert_eq!(r.diagnostics[0].code, DiagnosticCode::SchemaInvalid);
+        assert_eq!(r.status, Status::Fail);
+        assert_eq!(exit_of(r), 1);
+    }
+
+    #[test]
+    fn unsupported_version_is_exit_3() {
+        let doc = br#"{"schemaVersion": "0.2", "functions": []}"#;
+        let r = check_document(InputKind::Graph, doc, &Limits::default()).unwrap_err();
+        assert_eq!(r.diagnostics[0].code, DiagnosticCode::VersionUnsupported);
+        assert_eq!(r.status, Status::Error);
+        assert_eq!(exit_of(r), 3);
+    }
+
+    #[test]
+    fn oversize_input_is_exit_3() {
+        let bytes = vec![b' '; 1_048_577];
+        let r = check_document(InputKind::Graph, &bytes, &Limits::default()).unwrap_err();
+        assert_eq!(r.diagnostics[0].code, DiagnosticCode::LimitExceeded);
+        assert_eq!(r.status, Status::Error);
+        assert_eq!(exit_of(r), 3);
+    }
+
+    #[test]
+    fn too_many_functions_is_exit_3() {
+        let f = |i: usize| {
+            serde_json::json!({"id": format!("f{i}"), "params": [], "result": "i64", "entry": "b0",
+                "blocks": [{"id": "b0", "params": [], "ops": [],
+                    "term": {"op": "ret", "value": {"i64": "0"}}}]})
+        };
+        let functions: Vec<_> = (0..257).map(f).collect();
+        let doc = serde_json::json!({"schemaVersion": "0.1", "functions": functions});
+        let graph: Graph = serde_json::from_value(doc).unwrap();
+        let r = check_counts(&graph, &Limits::default()).unwrap_err();
+        assert_eq!(r.diagnostics[0].code, DiagnosticCode::LimitExceeded);
+        assert_eq!(r.status, Status::Error);
+        assert_eq!(exit_of(r), 3);
+    }
+
+    #[test]
+    fn other_statuses_are_tool_errors() {
+        for st in [Status::Pass, Status::Unknown, Status::NotRun] {
+            assert_eq!(input_outcome(st), Outcome::Error(ErrorKind::Tool));
+            assert_eq!(exit_code(&input_outcome(st)), 4);
+        }
     }
 }
