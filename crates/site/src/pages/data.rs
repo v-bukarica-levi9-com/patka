@@ -142,7 +142,7 @@ mod tests {
         }
     }
 
-    /// AC-14: today's repository has three planned sections.
+    /// AC-14: today's repository has two planned sections; the graph schema exists (002).
     #[test]
     fn ac14_real_repository_is_planned() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -152,15 +152,15 @@ mod tests {
         c.model.data = m.data;
         let html = body(&c, &mut errs);
         assert_eq!(errs.len(), 0);
-        assert_eq!(html.matches("planned:").count(), 3);
+        assert_eq!(html.matches("planned:").count(), 2);
         for (row, slug) in [
-            ("002", "the-graph-file"),
             ("007", "the-behaviour-contract"),
             ("012", "statuses-and-checks"),
         ] {
             assert!(html.contains(&format!("href=\"progress.html#row-{row}\"")));
             assert!(html.contains(&format!("href=\"docs/README.html#{slug}\"")));
         }
+        assert!(html.contains(">schemas/graph-0.1.schema.json<"));
         assert!(html.contains(">schemas/cli-output-0.1.schema.json<"));
         assert!(html.contains(">schemas/cli/version-0.1.schema.json<"));
         assert!(html.contains("href=\"../../schemas/cli-output-0.1.schema.json\""));
