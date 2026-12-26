@@ -139,6 +139,7 @@ mod tests {
         let doc = br#"{"schemaVersion": "0.2", "functions": []}"#;
         let r = check_document(InputKind::Graph, doc, &Limits::default()).unwrap_err();
         assert_eq!(r.diagnostics[0].code, DiagnosticCode::VersionUnsupported);
+        assert_eq!(r.status, Status::Error);
         assert_eq!(exit_of(r), 3);
     }
 
@@ -147,6 +148,7 @@ mod tests {
         let bytes = vec![b' '; 1_048_577];
         let r = check_document(InputKind::Graph, &bytes, &Limits::default()).unwrap_err();
         assert_eq!(r.diagnostics[0].code, DiagnosticCode::LimitExceeded);
+        assert_eq!(r.status, Status::Error);
         assert_eq!(exit_of(r), 3);
     }
 
@@ -162,20 +164,8 @@ mod tests {
         let graph: Graph = serde_json::from_value(doc).unwrap();
         let r = check_counts(&graph, &Limits::default()).unwrap_err();
         assert_eq!(r.diagnostics[0].code, DiagnosticCode::LimitExceeded);
+        assert_eq!(r.status, Status::Error);
         assert_eq!(exit_of(r), 3);
-    }
-
-    // AC-05, AC-06: the documented status of each input code.
-    #[test]
-    fn documented_status_of_each_input_code() {
-        let table = [
-            (DiagnosticCode::SchemaInvalid, Status::Fail, 1),
-            (DiagnosticCode::VersionUnsupported, Status::Error, 3),
-            (DiagnosticCode::LimitExceeded, Status::Error, 3),
-        ];
-        for (code, st, exit) in table {
-            assert_eq!(exit_code(&input_outcome(st)), exit, "{code:?}");
-        }
     }
 
     #[test]
