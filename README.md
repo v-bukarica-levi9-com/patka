@@ -75,8 +75,8 @@ JSON reader loses precision. A `bool` constant is `{"bool": true}`.
 ```
 
 A call is an operation `{"op": "call", "callee": "<function id>", "args": [...]}`. The full graphs of all three
-algorithms are in section 4 of `Algorithm_Language_Project_Specification.md`. They will also be committed as
-`examples/sum.graph.json` and its siblings.
+algorithms are in section 4 of `Algorithm_Language_Project_Specification.md`. The file `examples/sum.graph.json`
+holds all three (`sumTo`, `minimum` and `boundedSum`) as one graph.
 
 Every part of a graph has an **element ID**, a path that names it: `sumTo`, `sumTo/body`, `sumTo/body/%nextS`,
 `sumTo/body/term/target/arg0` (the first argument of the block's jump), `sumTo/param/%n`. Diagnostics,
@@ -191,8 +191,12 @@ again and reports `FAIL` with `EVIDENCE_STALE` on a difference.
 
 **Only the foundation is built.** The Cargo workspace, the Dev Container and the `alg` command-line skeleton work.
 The skeleton prints the JSON output envelope, maps the status to an exit code and logs to stderr. It has two calls:
-`alg --version` and `alg --help`. Every other command below is planned and does not work yet. The repository also holds
-the specification, the decisions, the architecture and the plan.
+`alg --version` and `alg --help`. Every other command below is planned and does not work yet.
+
+The graph format is fixed: `schemas/graph-0.1.schema.json` is its JSON Schema, `docs/semantics-0.1.md` says what a graph
+means when it runs, and `docs/abi-0.1.md` says how a compiled function is called. The `model` crate has the graph types
+and the input check for untrusted input (byte size, then `schemaVersion`, then schema, then counts). No command calls the
+input check yet. The repository also holds the specification, the decisions, the architecture and the plan.
 
 Planned for the first release:
 
@@ -494,13 +498,15 @@ Without a provider and without a recorded reply, `propose` reports `LLM_NOT_CONF
 - `knowledge/`: research notes on LLVM and Cranelift, process limits, wasmtime, Windows linking and Tauri.
 - `glossary.md`: terms of the outside tools these notes rely on (wasmtime, Cranelift, Tauri, Windows linking). Terms of
   this project are explained in this README.
-- `docs/diagnostics.md`: the diagnostic codes. `docs/` will also get semantics, the export ABI, assumptions and Windows
-  install notes.
+- `docs/diagnostics.md`: the diagnostic codes.
+- `docs/semantics-0.1.md`: the meaning of a graph of schema 0.1 (types, constants, operations, overflow, division).
+- `docs/abi-0.1.md`: the export ABI of a compiled function. `docs/` will also get assumptions and Windows install notes.
 - `docs/work-item-review.md`: a review of the planned work items 002 to 030. For each one it gives the number of
   acceptance criteria, the "Must not" lines it needs, its dependencies, what its build needs that the environment lacks
   today (for example Node.js, LLVM or a macOS machine), a verdict and a proposed order. A test
   (`crates/cli/tests/work_item_review.rs`) fails when a planned item has no section.
-- `schemas/`: the JSON Schemas. Today: `cli-output-0.1.schema.json` (the output envelope) and
+- `schemas/`: the JSON Schemas. Today: `graph-0.1.schema.json` (the graph; `examples/sum.graph.json` is a graph that
+  matches it), `cli-output-0.1.schema.json` (the output envelope) and
   `cli/version-0.1.schema.json` (the result of `--version`). The schemas of the other file formats and command outputs
   are planned.
-- `capabilities/`: the specification of what is built, one folder per capability (`cli-output`, `project-site`, `workspace`).
+- `capabilities/`: the specification of what is built, one folder per capability (`cli-output`, `graph-model`, `input-check`, `project-site`, `workspace`).

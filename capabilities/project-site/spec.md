@@ -2,7 +2,7 @@
 code:
   levi9-demo/test-domain/patak:
     sources: [Cargo.toml, README.md, architecture.md, docs/architecture-model.toml, crates/site/Cargo.toml, crates/site/src/*.rs, crates/site/src/pages/*.rs, crates/site/tests/*.rs, crates/site/tests/common/mod.rs]
-    based_on: 9bbe521b380ed79dfac334543b5be3c1abf61bcc
+    based_on: 0e6bdf24f59a8e1dacdfa5e5fce741335a5a67a2
 ---
 
 # project-site
