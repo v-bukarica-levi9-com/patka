@@ -66,3 +66,31 @@ fn ac02_opkind_all_has_the_17_names_in_order() {
         assert_eq!(serde_json::to_value(k).unwrap(), json!(k.name()));
     }
 }
+
+#[test]
+fn ac04_version_reads_integer_valued_numbers() {
+    let mut value = common::example_graph();
+    value["version"] = json!(1.0);
+    let graph: Graph = serde_json::from_value(value).expect("1.0 parses");
+    assert_eq!(graph.version, Some(1));
+    assert_eq!(
+        serde_json::to_value(&graph).unwrap()["version"].to_string(),
+        "1"
+    );
+}
+
+#[test]
+fn ac04_version_rejects_other_numbers_and_types() {
+    for bad in [
+        json!(1.5),
+        json!(0),
+        json!(-1),
+        json!("2"),
+        json!(1e19),
+        json!(null),
+    ] {
+        let mut value = common::example_graph();
+        value["version"] = bad.clone();
+        assert!(serde_json::from_value::<Graph>(value).is_err(), "{bad}");
+    }
+}

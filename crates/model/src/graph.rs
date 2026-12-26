@@ -7,9 +7,51 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Graph {
     pub schema_version: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "graph_version_number"
+    )]
     pub version: Option<u64>,
     pub functions: Vec<Function>,
+}
+
+/// The largest integer a JSON number holds exactly (2^53 - 1).
+const MAX_VERSION: u64 = 9_007_199_254_740_991;
+
+/// Reads `version` as the schema does: an integer-valued JSON number from 1 to 2^53 - 1.
+fn graph_version_number<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u64>, D::Error> {
+    struct V;
+    impl serde::de::Visitor<'_> for V {
+        type Value = Option<u64>;
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            write!(f, "an integer from 1 to {MAX_VERSION}")
+        }
+        fn visit_u64<E: serde::de::Error>(self, v: u64) -> Result<Self::Value, E> {
+            if (1..=MAX_VERSION).contains(&v) {
+                Ok(Some(v))
+            } else {
+                Err(E::custom(format!(
+                    "version {v} is outside 1..={MAX_VERSION}"
+                )))
+            }
+        }
+        fn visit_i64<E: serde::de::Error>(self, v: i64) -> Result<Self::Value, E> {
+            u64::try_from(v)
+                .map_err(|_| E::custom(format!("version {v} is outside 1..={MAX_VERSION}")))
+                .and_then(|u| self.visit_u64(u))
+        }
+        fn visit_f64<E: serde::de::Error>(self, v: f64) -> Result<Self::Value, E> {
+            if v.fract() == 0.0 && v >= 1.0 && v <= MAX_VERSION as f64 {
+                self.visit_u64(v as u64)
+            } else {
+                Err(E::custom(format!(
+                    "version {v} is not an integer from 1 to {MAX_VERSION}"
+                )))
+            }
+        }
+    }
+    d.deserialize_any(V)
 }
 
 impl Graph {

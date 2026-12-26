@@ -255,6 +255,8 @@ fn shape_cases() -> Vec<ShapeCase> {
         ("ac04 version 0", json!(0)),
         ("ac04 version string 2", json!("2")),
         ("ac04 version 1.5", json!(1.5)),
+        ("ac04 version 2^53", json!(9007199254740992_u64)),
+        ("ac04 version 1e19", json!(1e19)),
     ] {
         let mut graph = example_graph();
         insert_at(&mut graph, "", "version", value);
@@ -265,11 +267,14 @@ fn shape_cases() -> Vec<ShapeCase> {
         });
     }
     for (name, value) in [
-        ("ac04 version 1 accepted", 1),
-        ("ac04 version 7 accepted", 7),
+        ("ac04 version 1 accepted", json!(1)),
+        ("ac04 version 7 accepted", json!(7)),
+        ("ac04 version 1.0 accepted", json!(1.0)),
+        ("ac04 version 2.0 accepted", json!(2.0)),
+        ("ac04 version 2^53-1 accepted", json!(9007199254740991_u64)),
     ] {
         let mut graph = example_graph();
-        insert_at(&mut graph, "", "version", json!(value));
+        insert_at(&mut graph, "", "version", value);
         v.push(ShapeCase {
             name,
             graph,
