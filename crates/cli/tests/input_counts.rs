@@ -27,17 +27,9 @@ fn op_of(g: &Graph) -> Operation {
         .expect("the example has an op")
 }
 
-/// A graph of `nf` functions copied from the first, each with `nb` copies of its first block.
+/// The example with `nf` functions: copies of its first function, ids f0..f{nf-1}.
 fn sized(nf: usize) -> Graph {
-    let mut g = example();
-    let f0 = g.functions[0].clone();
-    g.functions = (0..nf)
-        .map(|i| Function {
-            id: format!("f{i}"),
-            ..f0.clone()
-        })
-        .collect();
-    g
+    serde_json::from_value(common::example_with_functions(nf)).expect("the sized graph parses")
 }
 
 fn fill_params(v: &mut Vec<Param>, n: usize) {

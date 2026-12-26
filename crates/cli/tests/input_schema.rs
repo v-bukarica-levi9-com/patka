@@ -12,22 +12,12 @@ fn run(v: &Value) -> Result<model::graph::Graph, Rejection> {
     check_graph(v.to_string().as_bytes(), &Limits::default())
 }
 
-fn first_function(g: &Value) -> Value {
-    g["functions"][0].clone()
-}
-
-/// The example with `n` functions, ids `f0`, `f1`, ...
-fn with_functions(n: usize, id: impl Fn(usize) -> String) -> Value {
-    let mut g = common::example_graph();
-    let f0 = first_function(&g);
-    let list: Vec<Value> = (0..n)
-        .map(|i| {
-            let mut f = f0.clone();
-            f["id"] = json!(id(i));
-            f
-        })
-        .collect();
-    g["functions"] = Value::Array(list);
+/// The example with `n` functions, all bad ids: every `/functions/i/id` is "1bad".
+fn with_bad_ids(n: usize) -> Value {
+    let mut g = common::example_with_functions(n);
+    for i in 0..n {
+        common::set_at(&mut g, &format!("/functions/{i}/id"), json!("1bad"));
+    }
     g
 }
 
@@ -85,7 +75,7 @@ fn ac05_two_bad_ids_are_sorted() {
 // AC-05, THR-02
 #[test]
 fn ac05_150_bad_ids_give_exactly_100_sorted_diagnostics() {
-    let g = with_functions(150, |_| "1bad".to_string());
+    let g = with_bad_ids(150);
     let r = run(&g).unwrap_err();
     assert_eq!(r.diagnostics.len(), 100);
     let keys: Vec<(String, String)> = r
@@ -119,7 +109,7 @@ fn ac05_messages_are_capped_at_200_chars() {
 // AC-05, NFR-01
 #[test]
 fn ac05_same_input_twice_gives_equal_diagnostics() {
-    let g = with_functions(30, |_| "1bad".to_string());
+    let g = with_bad_ids(30);
     assert_eq!(run(&g).unwrap_err(), run(&g).unwrap_err());
 }
 
@@ -138,7 +128,7 @@ fn ac06_version_02_with_shl_gives_only_version_unsupported() {
 // AC-08: a schema error wins over the counts.
 #[test]
 fn ac08_schema_error_wins_over_limit() {
-    let mut g = with_functions(257, |i| format!("f{i}"));
+    let mut g = common::example_with_functions(257);
     g["functions"][0]["id"] = json!("1bad");
     let r = run(&g).unwrap_err();
     assert_eq!(r.status, Status::Fail);
@@ -152,7 +142,7 @@ fn ac08_schema_error_wins_over_limit() {
 // AC-08
 #[test]
 fn ac08_257_functions_give_limit_exceeded() {
-    let g = with_functions(257, |i| format!("f{i}"));
+    let g = common::example_with_functions(257);
     let r = run(&g).unwrap_err();
     assert_eq!(r.status, Status::Error);
     assert_eq!(r.diagnostics.len(), 1);
