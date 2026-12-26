@@ -1,13 +1,15 @@
 //! The input check for untrusted input: size, parse and `schemaVersion` (system spec 5.3 and 10.1).
 //!
-//! Order: byte size, then JSON parse, then `schemaVersion`. Counts and schema checks come from later steps.
+//! Order: byte size, JSON parse, `schemaVersion`, schema, then counts (`check_graph`).
 //! Nothing here panics on input and nothing logs.
 
 mod counts;
+mod schema;
 pub use counts::check_counts;
 
 use crate::config::Limits;
 use crate::diagnostic::{Diagnostic, DiagnosticCode, Severity};
+use crate::graph::Graph;
 use crate::status::Status;
 use crate::versions::GRAPH_SCHEMA_VERSION;
 
@@ -129,6 +131,14 @@ pub fn check_document(
         check_version(kind, &value)?;
     }
     Ok(value)
+}
+
+/// The whole check of an untrusted graph: size, parse, version, schema, counts.
+pub fn check_graph(bytes: &[u8], limits: &Limits) -> Result<Graph, Rejection> {
+    let doc = check_document(InputKind::Graph, bytes, limits)?;
+    let graph = schema::check_schema(doc)?;
+    check_counts(&graph, limits)?;
+    Ok(graph)
 }
 
 fn check_version(kind: InputKind, doc: &serde_json::Value) -> Result<(), Rejection> {
